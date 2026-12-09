@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     store = Store()
     store.mark_interrupted()
     jobs = JobManager(store)
-    assistant = Assistant(store)
+    assistant = Assistant(store, api_base=f"http://127.0.0.1:{os.environ.get('FSL_PORT', '8765')}")
     if not store.list_designs():
         for key in ("planar", "logic_sram", "dual_sided", "stack4"):
             store.save_design(templates.TEMPLATES[key]["build"]())
@@ -388,6 +388,18 @@ def get_assistant_settings():
 @app.put("/api/assistant/settings")
 def put_assistant_settings(body: dict = Body(...)):
     return assistant.update_settings(body)
+
+
+@app.get("/api/assistant/providers")
+def assistant_providers(refresh: bool = False):
+    from . import providers
+
+    return {"providers": providers.detect(refresh), "settings": assistant.settings()}
+
+
+@app.post("/api/assistant/tool")
+def assistant_tool(body: dict = Body(...)):
+    return assistant.bridge_tool(body.get("session", ""), body.get("name", ""), body.get("args") or {})
 
 
 @app.post("/api/assistant/chat")

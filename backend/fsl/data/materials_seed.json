@@ -3,193 +3,492 @@
     "id": "si",
     "name": "Silicon (single crystal)",
     "category": "semiconductor",
-    "k_xy_W_mK": {"nominal": 148, "low": 110, "high": 156},
-    "k_z_W_mK": {"nominal": 148, "low": 110, "high": 156},
-    "temperature_model": {"type": "power_law", "T_ref_K": 300, "exponent": 1.3},
-    "valid_T_C": [-20, 300],
+    "k_xy_W_mK": {
+      "nominal": 148,
+      "low": 110,
+      "high": 156
+    },
+    "k_z_W_mK": {
+      "nominal": 148,
+      "low": 110,
+      "high": 156
+    },
+    "temperature_model": {
+      "type": "power_law",
+      "T_ref_K": 300,
+      "exponent": 1.3
+    },
+    "valid_T_C": [
+      -20,
+      300
+    ],
     "density_kg_m3": 2329,
     "cp_J_kgK": 705,
     "maturity": "commercial",
     "provenance": [
-      {"source": "Glassbrenner & Slack, Phys. Rev. 134, A1058 (1964)", "note": "Bulk intrinsic Si, ~148 W/m·K at 300 K; k ∝ T^-1.3 is an approximate fit near room temperature."},
-      {"source": "Range note", "note": "Low bound reflects heavy doping and thinned dies (phonon-boundary scattering); not a measured device value."}
-    ]
+      {
+        "source": "Glassbrenner & Slack, Phys. Rev. 134, A1058 (1964)",
+        "note": "Bulk intrinsic Si, ~148 W/m·K at 300 K; k ∝ T^-1.3 is an approximate fit near room temperature."
+      },
+      {
+        "source": "Range note",
+        "note": "Low bound reflects heavy doping and thinned dies (phonon-boundary scattering); not a measured device value."
+      }
+    ],
+    "E_GPa": 150,
+    "poisson": 0.27,
+    "cte_ppm_K": 2.6,
+    "strength_MPa": 300,
+    "mech_note": "E is orientation-dependent (130–188 GPa); strength is a conservative value for thinned, ground dies."
   },
   {
     "id": "cu",
     "name": "Copper",
     "category": "metal",
-    "k_xy_W_mK": {"nominal": 398, "low": 340, "high": 401},
-    "k_z_W_mK": {"nominal": 398, "low": 340, "high": 401},
-    "temperature_model": {"type": "power_law", "T_ref_K": 300, "exponent": 0.07},
-    "valid_T_C": [-50, 400],
+    "k_xy_W_mK": {
+      "nominal": 398,
+      "low": 340,
+      "high": 401
+    },
+    "k_z_W_mK": {
+      "nominal": 398,
+      "low": 340,
+      "high": 401
+    },
+    "temperature_model": {
+      "type": "power_law",
+      "T_ref_K": 300,
+      "exponent": 0.07
+    },
+    "valid_T_C": [
+      -50,
+      400
+    ],
     "density_kg_m3": 8960,
     "cp_J_kgK": 385,
     "maturity": "commercial",
     "provenance": [
-      {"source": "CRC Handbook of Chemistry and Physics (bulk annealed Cu, 401 W/m·K at 300 K)", "note": "Low bound covers electroplated / thin-film Cu."}
-    ]
+      {
+        "source": "CRC Handbook of Chemistry and Physics (bulk annealed Cu, 401 W/m·K at 300 K)",
+        "note": "Low bound covers electroplated / thin-film Cu."
+      }
+    ],
+    "E_GPa": 120,
+    "poisson": 0.34,
+    "cte_ppm_K": 16.7,
+    "strength_MPa": 150,
+    "electrical_resistivity_ohm_m": 1.9e-08,
+    "mech_note": "Electroplated Cu yield ~100–250 MPa; resistivity ~1.9e-8 Ω·m for plated Cu."
   },
   {
     "id": "sio2",
     "name": "Silicon dioxide (thermal / fused)",
     "category": "dielectric",
-    "k_xy_W_mK": {"nominal": 1.38, "low": 1.0, "high": 1.5},
-    "k_z_W_mK": {"nominal": 1.38, "low": 1.0, "high": 1.5},
-    "temperature_model": {"type": "power_law", "T_ref_K": 300, "exponent": -0.29},
-    "valid_T_C": [-20, 400],
+    "k_xy_W_mK": {
+      "nominal": 1.38,
+      "low": 1.0,
+      "high": 1.5
+    },
+    "k_z_W_mK": {
+      "nominal": 1.38,
+      "low": 1.0,
+      "high": 1.5
+    },
+    "temperature_model": {
+      "type": "power_law",
+      "T_ref_K": 300,
+      "exponent": -0.29
+    },
+    "valid_T_C": [
+      -20,
+      400
+    ],
     "density_kg_m3": 2200,
     "cp_J_kgK": 730,
     "maturity": "commercial",
     "provenance": [
-      {"source": "Fused silica handbook value (~1.38 W/m·K at 300 K)", "note": "Deposited thin films are often 1.0–1.4 W/m·K."}
-    ]
+      {
+        "source": "Fused silica handbook value (~1.38 W/m·K at 300 K)",
+        "note": "Deposited thin films are often 1.0–1.4 W/m·K."
+      }
+    ],
+    "E_GPa": 72,
+    "poisson": 0.17,
+    "cte_ppm_K": 0.5
   },
   {
     "id": "diamond_cvd",
     "name": "Diamond (CVD polycrystalline, thermal grade)",
     "category": "heat_spreader",
-    "k_xy_W_mK": {"nominal": 1800, "low": 1000, "high": 2200},
-    "k_z_W_mK": {"nominal": 1800, "low": 1000, "high": 2200},
-    "temperature_model": {"type": "power_law", "T_ref_K": 300, "exponent": 1.2},
-    "valid_T_C": [-20, 300],
+    "k_xy_W_mK": {
+      "nominal": 1800,
+      "low": 1000,
+      "high": 2200
+    },
+    "k_z_W_mK": {
+      "nominal": 1800,
+      "low": 1000,
+      "high": 2200
+    },
+    "temperature_model": {
+      "type": "power_law",
+      "T_ref_K": 300,
+      "exponent": 1.2
+    },
+    "valid_T_C": [
+      -20,
+      300
+    ],
     "density_kg_m3": 3515,
     "cp_J_kgK": 509,
     "maturity": "commercial",
     "provenance": [
-      {"source": "Vendor-reported ranges for thermal-grade CVD diamond", "note": "Strongly grade-dependent; thin films near the nucleation side can be far lower."}
-    ]
+      {
+        "source": "Vendor-reported ranges for thermal-grade CVD diamond",
+        "note": "Strongly grade-dependent; thin films near the nucleation side can be far lower."
+      }
+    ],
+    "E_GPa": 1050,
+    "poisson": 0.1,
+    "cte_ppm_K": 1.0
   },
   {
     "id": "aln",
     "name": "Aluminium nitride (ceramic)",
     "category": "heat_spreader",
-    "k_xy_W_mK": {"nominal": 170, "low": 140, "high": 230},
-    "k_z_W_mK": {"nominal": 170, "low": 140, "high": 230},
-    "temperature_model": {"type": "power_law", "T_ref_K": 300, "exponent": 1.0},
-    "valid_T_C": [-20, 300],
+    "k_xy_W_mK": {
+      "nominal": 170,
+      "low": 140,
+      "high": 230
+    },
+    "k_z_W_mK": {
+      "nominal": 170,
+      "low": 140,
+      "high": 230
+    },
+    "temperature_model": {
+      "type": "power_law",
+      "T_ref_K": 300,
+      "exponent": 1.0
+    },
+    "valid_T_C": [
+      -20,
+      300
+    ],
     "density_kg_m3": 3260,
     "cp_J_kgK": 740,
     "maturity": "commercial",
-    "provenance": [{"source": "Typical sintered AlN substrate datasheet range", "note": ""}]
+    "provenance": [
+      {
+        "source": "Typical sintered AlN substrate datasheet range",
+        "note": ""
+      }
+    ],
+    "E_GPa": 330,
+    "poisson": 0.24,
+    "cte_ppm_K": 4.5
   },
   {
     "id": "sic_4h",
     "name": "Silicon carbide (4H, semi-insulating)",
     "category": "semiconductor",
-    "k_xy_W_mK": {"nominal": 370, "low": 300, "high": 490},
-    "k_z_W_mK": {"nominal": 370, "low": 300, "high": 490},
-    "temperature_model": {"type": "power_law", "T_ref_K": 300, "exponent": 1.5},
-    "valid_T_C": [-20, 400],
+    "k_xy_W_mK": {
+      "nominal": 370,
+      "low": 300,
+      "high": 490
+    },
+    "k_z_W_mK": {
+      "nominal": 370,
+      "low": 300,
+      "high": 490
+    },
+    "temperature_model": {
+      "type": "power_law",
+      "T_ref_K": 300,
+      "exponent": 1.5
+    },
+    "valid_T_C": [
+      -20,
+      400
+    ],
     "density_kg_m3": 3210,
     "cp_J_kgK": 690,
     "maturity": "commercial",
-    "provenance": [{"source": "Published 4H-SiC wafer ranges", "note": "c-axis vs basal-plane anisotropy is not modeled in this entry."}]
+    "provenance": [
+      {
+        "source": "Published 4H-SiC wafer ranges",
+        "note": "c-axis vs basal-plane anisotropy is not modeled in this entry."
+      }
+    ],
+    "E_GPa": 450,
+    "poisson": 0.19,
+    "cte_ppm_K": 4.0
   },
   {
     "id": "bas_cubic",
     "name": "Cubic boron arsenide (BAs)",
     "category": "heat_spreader",
-    "k_xy_W_mK": {"nominal": 1100, "low": 900, "high": 1300},
-    "k_z_W_mK": {"nominal": 1100, "low": 900, "high": 1300},
-    "temperature_model": {"type": "power_law", "T_ref_K": 300, "exponent": 1.3},
-    "valid_T_C": [0, 200],
+    "k_xy_W_mK": {
+      "nominal": 1100,
+      "low": 900,
+      "high": 1300
+    },
+    "k_z_W_mK": {
+      "nominal": 1100,
+      "low": 900,
+      "high": 1300
+    },
+    "temperature_model": {
+      "type": "power_law",
+      "T_ref_K": 300,
+      "exponent": 1.3
+    },
+    "valid_T_C": [
+      0,
+      200
+    ],
     "density_kg_m3": 5220,
     "cp_J_kgK": 400,
     "maturity": "lab_demonstrated",
     "provenance": [
-      {"source": "Kang et al., Science 361, 575 (2018); Li et al., Science 361, 579 (2018); Tian et al., Science 361, 582 (2018)", "note": "Small single crystals, ~1000–1300 W/m·K. No wafer-scale integration; cp and T-exponent are rough estimates."}
-    ]
+      {
+        "source": "Kang et al., Science 361, 575 (2018); Li et al., Science 361, 579 (2018); Tian et al., Science 361, 582 (2018)",
+        "note": "Small single crystals, ~1000–1300 W/m·K. No wafer-scale integration; cp and T-exponent are rough estimates."
+      }
+    ],
+    "E_GPa": 326,
+    "poisson": 0.22,
+    "cte_ppm_K": 3.0,
+    "mech_note": "Poisson ratio and CTE are rough estimates."
   },
   {
     "id": "tim_grease",
     "name": "Thermal interface grease",
     "category": "tim",
-    "k_xy_W_mK": {"nominal": 4, "low": 1, "high": 8},
-    "k_z_W_mK": {"nominal": 4, "low": 1, "high": 8},
+    "k_xy_W_mK": {
+      "nominal": 4,
+      "low": 1,
+      "high": 8
+    },
+    "k_z_W_mK": {
+      "nominal": 4,
+      "low": 1,
+      "high": 8
+    },
     "temperature_model": null,
-    "valid_T_C": [-40, 150],
+    "valid_T_C": [
+      -40,
+      150
+    ],
     "density_kg_m3": 2500,
     "cp_J_kgK": 1000,
     "maturity": "commercial",
-    "provenance": [{"source": "Typical commercial datasheet range", "note": "Bulk k only; contact resistance at the bond line is not included."}]
+    "provenance": [
+      {
+        "source": "Typical commercial datasheet range",
+        "note": "Bulk k only; contact resistance at the bond line is not included."
+      }
+    ],
+    "E_GPa": 0.001,
+    "poisson": 0.45,
+    "cte_ppm_K": 100,
+    "mech_note": "Mechanically compliant — decouples the lid from the die stack."
   },
   {
     "id": "tim_indium",
     "name": "Indium solder TIM",
     "category": "tim",
-    "k_xy_W_mK": {"nominal": 82, "low": 50, "high": 86},
-    "k_z_W_mK": {"nominal": 82, "low": 50, "high": 86},
+    "k_xy_W_mK": {
+      "nominal": 82,
+      "low": 50,
+      "high": 86
+    },
+    "k_z_W_mK": {
+      "nominal": 82,
+      "low": 50,
+      "high": 86
+    },
     "temperature_model": null,
-    "valid_T_C": [-40, 140],
+    "valid_T_C": [
+      -40,
+      140
+    ],
     "density_kg_m3": 7310,
     "cp_J_kgK": 233,
     "maturity": "commercial",
-    "provenance": [{"source": "Indium metal ~82 W/m·K", "note": "Low bound accounts for voiding; melting point 157 °C."}]
+    "provenance": [
+      {
+        "source": "Indium metal ~82 W/m·K",
+        "note": "Low bound accounts for voiding; melting point 157 °C."
+      }
+    ],
+    "E_GPa": 11,
+    "poisson": 0.45,
+    "cte_ppm_K": 32
   },
   {
     "id": "hybrid_bond_eff",
     "name": "Hybrid bond interface (Cu/SiO₂ effective medium)",
     "category": "bond_interface",
-    "k_xy_W_mK": {"nominal": 1.5, "low": 1.0, "high": 5},
-    "k_z_W_mK": {"nominal": 20, "low": 5, "high": 100},
+    "k_xy_W_mK": {
+      "nominal": 1.5,
+      "low": 1.0,
+      "high": 5
+    },
+    "k_z_W_mK": {
+      "nominal": 20,
+      "low": 5,
+      "high": 100
+    },
     "temperature_model": null,
-    "valid_T_C": [-40, 250],
+    "valid_T_C": [
+      -40,
+      250
+    ],
     "density_kg_m3": 3500,
     "cp_J_kgK": 600,
     "maturity": "simulation_only",
-    "provenance": [{"source": "Effective-medium estimate (FSL seed)", "note": "Parallel-path bound with ~20% Cu pad fraction reduced for interfacial resistance. Not measured; replace with calibrated data."}]
+    "provenance": [
+      {
+        "source": "Effective-medium estimate (FSL seed)",
+        "note": "Parallel-path bound with ~20% Cu pad fraction reduced for interfacial resistance. Not measured; replace with calibrated data."
+      }
+    ],
+    "E_GPa": 80,
+    "poisson": 0.2,
+    "cte_ppm_K": 4.0,
+    "mech_note": "Effective Cu/SiO₂ estimate."
   },
   {
     "id": "microbump_underfill_eff",
     "name": "Microbump + underfill (effective medium)",
     "category": "bond_interface",
-    "k_xy_W_mK": {"nominal": 0.6, "low": 0.4, "high": 1.0},
-    "k_z_W_mK": {"nominal": 1.5, "low": 0.6, "high": 6},
+    "k_xy_W_mK": {
+      "nominal": 0.6,
+      "low": 0.4,
+      "high": 1.0
+    },
+    "k_z_W_mK": {
+      "nominal": 1.5,
+      "low": 0.6,
+      "high": 6
+    },
     "temperature_model": null,
-    "valid_T_C": [-40, 200],
+    "valid_T_C": [
+      -40,
+      200
+    ],
     "density_kg_m3": 3000,
     "cp_J_kgK": 800,
     "maturity": "simulation_only",
-    "provenance": [{"source": "Effective-medium estimate (FSL seed)", "note": "Depends strongly on bump pitch and fill; not measured."}]
+    "provenance": [
+      {
+        "source": "Effective-medium estimate (FSL seed)",
+        "note": "Depends strongly on bump pitch and fill; not measured."
+      }
+    ],
+    "E_GPa": 9,
+    "poisson": 0.3,
+    "cte_ppm_K": 30,
+    "electrical_resistivity_ohm_m": 1.3e-07,
+    "mech_note": "Underfill-dominated estimate; resistivity is for SnAg solder bumps."
   },
   {
     "id": "beol_eff",
     "name": "BEOL interconnect stack (effective medium)",
     "category": "beol",
-    "k_xy_W_mK": {"nominal": 10, "low": 3, "high": 30},
-    "k_z_W_mK": {"nominal": 2, "low": 1, "high": 5},
+    "k_xy_W_mK": {
+      "nominal": 10,
+      "low": 3,
+      "high": 30
+    },
+    "k_z_W_mK": {
+      "nominal": 2,
+      "low": 1,
+      "high": 5
+    },
     "temperature_model": null,
-    "valid_T_C": [-40, 250],
+    "valid_T_C": [
+      -40,
+      250
+    ],
     "density_kg_m3": 3500,
     "cp_J_kgK": 600,
     "maturity": "simulation_only",
-    "provenance": [{"source": "Effective-medium estimate (FSL seed)", "note": "In-plane metal density dominates k_xy; low-k dielectrics dominate k_z."}]
+    "provenance": [
+      {
+        "source": "Effective-medium estimate (FSL seed)",
+        "note": "In-plane metal density dominates k_xy; low-k dielectrics dominate k_z."
+      }
+    ],
+    "E_GPa": 50,
+    "poisson": 0.25,
+    "cte_ppm_K": 8,
+    "mech_note": "Effective estimate."
   },
   {
     "id": "organic_substrate_eff",
     "name": "Organic package substrate (effective)",
     "category": "substrate",
-    "k_xy_W_mK": {"nominal": 15, "low": 5, "high": 40},
-    "k_z_W_mK": {"nominal": 0.7, "low": 0.3, "high": 1.5},
+    "k_xy_W_mK": {
+      "nominal": 15,
+      "low": 5,
+      "high": 40
+    },
+    "k_z_W_mK": {
+      "nominal": 0.7,
+      "low": 0.3,
+      "high": 1.5
+    },
     "temperature_model": null,
-    "valid_T_C": [-40, 200],
+    "valid_T_C": [
+      -40,
+      200
+    ],
     "density_kg_m3": 2000,
     "cp_J_kgK": 1000,
     "maturity": "simulation_only",
-    "provenance": [{"source": "Effective-medium estimate (FSL seed)", "note": "Cu planes raise in-plane k; vias are not resolved."}]
+    "provenance": [
+      {
+        "source": "Effective-medium estimate (FSL seed)",
+        "note": "Cu planes raise in-plane k; vias are not resolved."
+      }
+    ],
+    "E_GPa": 25,
+    "poisson": 0.3,
+    "cte_ppm_K": 15,
+    "mech_note": "In-plane values."
   },
   {
     "id": "glass",
     "name": "Glass interposer (borosilicate)",
     "category": "substrate",
-    "k_xy_W_mK": {"nominal": 1.1, "low": 0.9, "high": 1.4},
-    "k_z_W_mK": {"nominal": 1.1, "low": 0.9, "high": 1.4},
+    "k_xy_W_mK": {
+      "nominal": 1.1,
+      "low": 0.9,
+      "high": 1.4
+    },
+    "k_z_W_mK": {
+      "nominal": 1.1,
+      "low": 0.9,
+      "high": 1.4
+    },
     "temperature_model": null,
-    "valid_T_C": [-40, 400],
+    "valid_T_C": [
+      -40,
+      400
+    ],
     "density_kg_m3": 2230,
     "cp_J_kgK": 830,
     "maturity": "commercial",
-    "provenance": [{"source": "Borosilicate glass handbook range", "note": ""}]
+    "provenance": [
+      {
+        "source": "Borosilicate glass handbook range",
+        "note": ""
+      }
+    ],
+    "E_GPa": 63,
+    "poisson": 0.2,
+    "cte_ppm_K": 3.3
   }
 ]

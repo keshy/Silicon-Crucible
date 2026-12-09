@@ -225,7 +225,32 @@ def bench_energy_balance():
     )
 
 
-BENCHMARKS = [bench_series_stack, bench_symmetric_slab, bench_spreading, bench_nonlinear_k, bench_energy_balance]
+def bench_bimaterial_strip():
+    """Laminate model vs Timoshenko (1925) bimetal curvature."""
+    from .dimensions import laminate
+
+    E1, E2, nu = 150e9, 120e9, 0.3
+    t1, t2 = 100e-6, 30e-6
+    a1, a2 = 2.6e-6, 16.7e-6
+    dT = -175.0
+    _, kappa, _ = laminate(
+        [{"t": t1, "E": E1, "nu": nu, "a": a1}, {"t": t2, "E": E2, "nu": nu, "a": a2}], [dT, dT]
+    )
+    e1, e2 = E1 / (1 - nu), E2 / (1 - nu)
+    num = 6 * e1 * e2 * t1 * t2 * (t1 + t2) * (a2 - a1) * dT
+    den = e1**2 * t1**4 + 4 * e1 * e2 * t1**3 * t2 + 6 * e1 * e2 * t1**2 * t2**2 + 4 * e1 * e2 * t1 * t2**3 + e2**2 * t2**4
+    return _result(
+        "bimaterial_strip",
+        "Bimaterial strip curvature (mechanics)",
+        "Si/Cu bilayer cooled 175 K: laminate-theory curvature vs Timoshenko's closed-form bimetal solution.",
+        num / den,
+        kappa,
+        1e-9,
+        quantity="curvature (1/m)",
+    )
+
+
+BENCHMARKS = [bench_series_stack, bench_symmetric_slab, bench_spreading, bench_nonlinear_k, bench_energy_balance, bench_bimaterial_strip]
 
 
 def run_all() -> list[dict]:

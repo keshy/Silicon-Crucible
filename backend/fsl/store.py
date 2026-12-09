@@ -77,9 +77,19 @@ class Store:
         seed = json.loads(SEED.read_text())
         c = self.conn()
         existing = {r["id"] for r in c.execute("SELECT DISTINCT id FROM materials")}
+        latest = self.latest_materials()
         for m in seed:
             if m["id"] not in existing:
                 self._insert_material(m, "accepted", "seed library", "system")
+                continue
+            cur = latest.get(m["id"])
+            if not cur:
+                continue
+            missing = {k: v for k, v in m.items() if k not in cur}
+            if missing:
+                data = {k: v for k, v in cur.items() if k not in ("version", "status", "note", "author", "created_at")}
+                data.update(missing)
+                self._insert_material(data, "accepted", f"seed update: added {', '.join(sorted(missing))}", "system")
 
     def _insert_material(self, data: dict, status: str, note: str, author: str) -> dict:
         with self._lock:

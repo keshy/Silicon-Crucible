@@ -14,6 +14,7 @@ import numpy as np
 import pyamg
 import scipy
 
+from . import dimensions
 from .schema import Design
 from .solver import thermal_fv
 from .solver.postprocess import limitations, reference_temperature, summarize
@@ -126,6 +127,11 @@ def execute(design_json: dict, materials: dict, options: dict, log=print) -> dic
             "note": "Envelope from setting every material to its low/high conductivity bound simultaneously. "
             "Indicative spread, not a statistical confidence interval.",
         }
+
+    dims = dimensions.evaluate(design, out, mats, result, T_ref)
+    result["dimensions"] = dims["dimensions"]
+    s["key_metrics"] = dims["key_metrics"]
+    log("dimensions: " + ", ".join(f"{d['name']}={d['status']}" for d in dims["dimensions"]))
 
     result.update(
         {

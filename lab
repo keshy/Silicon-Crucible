@@ -6,6 +6,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 PORT="${FSL_PORT:-8765}"
+export FSL_PORT="$PORT"
 
 ensure_ui() {
   cd "$ROOT/frontend"

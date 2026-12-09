@@ -100,6 +100,28 @@ class SolverSettings(BaseModel):
     nonlinear_tolerance_K: float = Field(default=0.01, gt=0)
 
 
+class Technology(BaseModel):
+    """Process, power-delivery, interconnect and economics assumptions used by
+    the non-thermal dimensions. Defaults are representative, not a specific node."""
+
+    vdd_V: float = Field(default=0.75, gt=0, le=5)
+    package_res_mohm: float = Field(default=0.15, ge=0, description="DC loop resistance of board + package PDN")
+    pdn_sheet_res_mohm_sq: float = Field(default=50, gt=0, description="Effective sheet resistance of each die's power grid")
+    power_tsv_pitch_um: float = Field(default=150, gt=1)
+    tsv_diameter_um: float = Field(default=5, gt=0)
+    hybrid_bond_pitch_um: float = Field(default=9, gt=0)
+    microbump_pitch_um: float = Field(default=40, gt=0)
+    signal_fraction: float = Field(default=0.05, gt=0, lt=1, description="Fraction of bond sites carrying signals; the rest are power, ground and dummy")
+    gbps_per_signal: float = Field(default=2, gt=0)
+    assembly_T_C: float = Field(default=150, description="Effective stress-free temperature after bonding/underfill cure")
+    defect_density_per_cm2: float = Field(default=0.1, ge=0)
+    wafer_cost_usd: float = Field(default=17000, gt=0)
+    wafer_diameter_mm: float = Field(default=300, gt=0)
+    bond_yield_per_interface: float = Field(default=0.99, gt=0, le=1)
+    bonding_cost_usd_per_interface: float = Field(default=2.0, ge=0)
+    known_good_die: bool = True
+
+
 class Design(BaseModel):
     schema_version: Literal["fsl.design/1"] = SCHEMA_VERSION
     name: str
@@ -110,6 +132,7 @@ class Design(BaseModel):
     boundaries: Boundaries = Boundaries()
     mesh: MeshSettings = MeshSettings()
     solver: SolverSettings = SolverSettings()
+    technology: Technology = Technology()
 
     @field_validator("layers")
     @classmethod

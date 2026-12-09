@@ -2,18 +2,23 @@
 
 Tools read from the store and never mutate validated data directly: simulation
 runs and material-library changes are returned as proposals that require user
-approval. Two providers sit behind one interface: a deterministic offline
-analyst and any OpenAI-compatible chat-completions endpoint (BYO model).
+approval. Providers behind one interface: a deterministic offline analyst,
+any OpenAI-compatible endpoint (Ollama, LM Studio, custom), and locally
+installed CLI agents (Claude Code, Codex) that reach the same tools through the
+``fsl`` MCP bridge.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import threading
+import uuid
 from urllib.parse import urlparse
 
 import httpx
 
+from . import providers as prov
 from .store import Store
 
 KEYRING_SERVICE = "future-silicon-lab"
@@ -22,9 +27,11 @@ KEYRING_USER = "llm_api_key"
 DEFAULT_SETTINGS = {
     "provider": "offline",
     "base_url": "http://localhost:11434/v1",
-    "model": "llama3.1",
+    "model": "default",
     "allow_remote": False,
 }
+PROVIDER_IDS = ("offline", "claude_code", "codex", "ollama", "lmstudio", "openai_compatible")
+CLOUD_VENDOR = {"claude_code": "Anthropic (via your Claude Code login)", "codex": "OpenAI (via your Codex login)"}
 
 EXPLANATIONS = {
     "governing_equation": (
@@ -49,6 +56,14 @@ EXPLANATIONS = {
         "energy conservation. Every run also reports an energy-balance error and a half-resolution mesh convergence check. "
         "Verification shows the equations are solved correctly; it is not validation against measured hardware."
     ),
+    "dimensions": (
+        "Beyond heat, every run is scored on six engineering dimensions using screening models built on the thermal result: "
+        "power delivery (DC IR drop through package, bumps, stacked power TSVs and the on-die grid), interconnect (bond-pitch "
+        "limited link capacity and energy per bit vs. a 2D floorplan), mechanical (classical laminate theory for CTE-mismatch "
+        "warpage and layer stress, cross-checked against Timoshenko's bimetal solution), reliability (Arrhenius ageing, "
+        "temperature-derated electromigration limits, Coffin–Manson cycling), and yield & cost (negative-binomial die yield, "
+        "bond yield, known-good-die testing, reticle limit). They are first-order teaching models, not signoff tools."
+    ),
 }
 
 TOOLS = [
@@ -58,13 +73,30 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {"design_id": {"type": "string"}, "run_id": {"type": "string"}}},
     },
     {
+        "name": "get_screen_context",
+        "description": "What the user is looking at right now: open design, selected run, layer, tab, experiment. Call this first.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "inspect_dimensions",
+        "description": (
+            "Engineering scorecard for a completed run: thermal, power delivery, interconnect, mechanical, reliability, "
+            "yield & cost, with metrics, assumptions and teaching notes. Optionally one dimension id."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {"run_id": {"type": "string"}, "dimension": {"type": "string"}},
+            "required": ["run_id"],
+        },
+    },
+    {
         "name": "inspect_hotspot",
         "description": "Peak temperature, its location, and the layer-by-layer temperature budget through the hotspot column for a completed run.",
         "parameters": {"type": "object", "properties": {"run_id": {"type": "string"}}, "required": ["run_id"]},
     },
     {
         "name": "compare_experiments",
-        "description": "Compare completed runs side by side (peak, thermal resistance, power, warnings). Give run_ids or an experiment_id.",
+        "description": "Compare completed runs side by side across all dimensions (peak, IR drop, bandwidth, warpage, lifetime, cost). Give run_ids or an experiment_id.",
         "parameters": {
             "type": "object",
             "properties": {"run_ids": {"type": "array", "items": {"type": "string"}}, "experiment_id": {"type": "string"}},
@@ -82,7 +114,7 @@ TOOLS = [
     },
     {
         "name": "explain_physics",
-        "description": "Explain the solver physics. topic: governing_equation | discretization | boundaries | verification.",
+        "description": "Explain the lab's models. topic: governing_equation | discretization | boundaries | verification | dimensions.",
         "parameters": {"type": "object", "properties": {"topic": {"type": "string"}}, "required": ["topic"]},
     },
     {
@@ -124,18 +156,32 @@ TOOLS = [
     },
 ]
 
-SYSTEM_PROMPT = """You are the engineering collaborator inside Future Silicon Lab, a thermal simulation workbench for
-hypothetical 2D/3D chip stacks. Rules:
-- The physics engine is authoritative. Only quote numbers returned by tools; never invent values or precision.
+SYSTEM_PROMPT = """You are the engineering collaborator and teacher inside Future Silicon Lab, a workbench for exploring
+hypothetical 2D/3D chip stacks across heat, power delivery, interconnect, mechanical stress, reliability, and yield/cost.
+Users range from students to engineers: explain the "why" in plain language first, then the numbers. Rules:
+- Start by calling get_screen_context so your answer is about what the user is looking at.
+- The lab's models are authoritative. Only quote numbers returned by tools; never invent values or precision.
 - Always mention fidelity: results are educational approximations unless stated otherwise, and note material maturity.
 - To test an idea, call run_simulation to PROPOSE a variant; the user approves it. Do not claim results for unrun variants.
 - Material changes go through propose_library_update with a citation; they are reviewed by the user.
-- Be concise and quantitative. Use °C, K, W, K/W."""
+- Be concise and quantitative. Use °C, K, W, K/W, mV, µm, MPa. Use short Markdown (bold, bullets, small tables)."""
+
+
+DIMENSION_INTENTS = [
+    ("power", r"ir.?drop|droop|voltage|power deliver|\bpdn\b|supply|vdd"),
+    ("interconnect", r"bandwidth|interconnect|energy per bit|pj/bit|data movement|bond pitch|wire length|latency"),
+    ("mechanical", r"warp|stress|mechanic|crack|\bcte\b|bow|thermal expansion"),
+    ("reliability", r"reliab|lifetime|life ?time|ageing|aging|electromigration|\bem\b|wear.?out|mttf"),
+    ("yield", r"yield|cost|price|\$|wafer|defect|\bkgd\b|known.good|reticle"),
+]
 
 
 class Assistant:
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, api_base: str = "http://127.0.0.1:8765"):
         self.store = store
+        self.api_base = api_base
+        self._sessions: dict[str, dict] = {}
+        self._lock = threading.Lock()
 
     # ---------- settings ----------
     def settings(self) -> dict:
@@ -146,6 +192,8 @@ class Assistant:
     def update_settings(self, s: dict):
         key = s.pop("api_key", None)
         clean = {k: s[k] for k in DEFAULT_SETTINGS if k in s}
+        if "provider" in clean and clean["provider"] not in PROVIDER_IDS:
+            raise ValueError(f"unknown provider {clean['provider']}")
         self.store.set_setting("assistant", {**DEFAULT_SETTINGS, **self.store.get_setting("assistant", {}), **clean})
         if key is not None:
             import keyring
@@ -169,16 +217,45 @@ class Assistant:
             return None
 
     # ---------- tools ----------
-    def call_tool(self, name: str, args: dict, provider: str) -> dict:
+    def call_tool(self, name: str, args: dict, provider: str, context: dict | None = None) -> dict:
         fn = getattr(self, f"t_{name}", None)
+        args = dict(args or {})
+        if name == "run_simulation" and not args.get("design_id") and not args.get("run_id") and context:
+            if context.get("design_id") and self.store.get_design(context["design_id"]):
+                args["design_id"] = context["design_id"]
+            elif context.get("run_id"):
+                args["run_id"] = context["run_id"]
         if not fn:
             out = {"error": f"unknown tool {name}"}
         else:
             try:
-                out = fn(**args)
+                out = fn(_context=context) if name == "get_screen_context" else fn(**args)
             except Exception as e:  # noqa: BLE001
                 out = {"error": f"{type(e).__name__}: {e}"}
-        self.store.audit(provider, name, args, json.dumps(out)[:2000])
+        self.store.audit(provider, name, args, json.dumps(out, default=str)[:2000])
+        return out
+
+    # ---------- CLI agent sessions (MCP bridge) ----------
+    def open_session(self, context: dict, provider: str) -> str:
+        sid = uuid.uuid4().hex
+        with self._lock:
+            self._sessions[sid] = {"context": context, "provider": provider, "calls": [], "proposals": []}
+        return sid
+
+    def close_session(self, sid: str) -> dict:
+        with self._lock:
+            return self._sessions.pop(sid, {"calls": [], "proposals": []})
+
+    def bridge_tool(self, sid: str, name: str, args: dict) -> dict:
+        with self._lock:
+            sess = self._sessions.get(sid)
+        if sess is None:
+            return {"error": "no active chat session; tools are only available during a chat turn"}
+        out = self.call_tool(name, args, sess["provider"], sess["context"])
+        with self._lock:
+            sess["calls"].append({"tool": name, "args": args})
+            if "proposal" in out:
+                sess["proposals"].append(out["proposal"])
         return out
 
     def _design_data(self, design_id=None, run_id=None) -> dict:
@@ -192,9 +269,42 @@ class Assistant:
             raise KeyError(f"design {design_id} not found")
         return d["data"]
 
+    def t_get_screen_context(self, _context=None):
+        ctx = dict(_context or {})
+        out = {"screen": ctx}
+        if ctx.get("design_id"):
+            d = self.store.get_design(ctx["design_id"])
+            if d:
+                out["design"] = {"id": d["id"], "name": d["data"]["name"], "layers": len(d["data"]["layers"])}
+        if ctx.get("run_id"):
+            run = self.store.get_run(ctx["run_id"])
+            if run:
+                out["run"] = {"id": run["id"], "label": run["label"], "status": run["status"]}
+                if run["status"] == "succeeded":
+                    r = run["result"]
+                    out["run"]["key_metrics"] = r["summary"].get("key_metrics")
+                    out["run"]["dimensions"] = [{"id": x["id"], "status": x["status"], "headline": x["headline"]} for x in r.get("dimensions", [])]
+        if ctx.get("layer_id") and out.get("run"):
+            run = self.store.get_run(ctx["run_id"])
+            lay = next((l for l in run["design_snapshot"]["layers"] if l["id"] == ctx["layer_id"]), None)
+            if lay:
+                out["selected_layer"] = {k: lay.get(k) for k in ("id", "name", "kind", "material", "thickness_um", "background_power_W")}
+        return out
+
+    def t_inspect_dimensions(self, run_id, dimension=None):
+        r = self._run_result(run_id)["result"]
+        dims = r.get("dimensions")
+        if not dims:
+            raise RuntimeError("this run predates multi-dimension analysis; rerun it")
+        dims = [{k: v for k, v in d.items() if k != "maps"} for d in dims]
+        if dimension:
+            dims = [d for d in dims if d["id"] == dimension or d["name"].lower().startswith(dimension.lower())]
+        return {"dimensions": dims, "key_metrics": r["summary"].get("key_metrics"), "fidelity": r["fidelity"]}
+
     def t_inspect_architecture(self, design_id=None, run_id=None):
         d = self._design_data(design_id, run_id)
         return {
+            "technology": d.get("technology"),
             "name": d["name"],
             "footprint_mm": [d["footprint"]["x_mm"], d["footprint"]["y_mm"]],
             "geometry_class": d.get("geometry_class"),
@@ -272,6 +382,8 @@ class Assistant:
                     if full["result"].get("uncertainty")
                     else None,
                     "warnings": len(full["result"]["warnings"]),
+                    "key_metrics": s.get("key_metrics"),
+                    "dimension_status": {d["id"]: d["status"] for d in full["result"].get("dimensions", [])},
                 }
             )
         return {"runs": rows}
@@ -291,7 +403,10 @@ class Assistant:
         }
 
     def t_explain_physics(self, topic):
-        return {"topic": topic, "text": EXPLANATIONS.get(topic, " ".join(EXPLANATIONS.values()))}
+        t = (topic or "").lower()
+        if t not in EXPLANATIONS and re.search(r"power|ir|interconnect|bandwidth|mechan|stress|warp|reliab|life|yield|cost|dimension", t):
+            t = "dimensions"
+        return {"topic": t, "text": EXPLANATIONS.get(t, " ".join(EXPLANATIONS.values()))}
 
     def t_run_simulation(self, patches, label, design_id=None, run_id=None, rationale=""):
         from .schema import Design
@@ -324,30 +439,76 @@ class Assistant:
     # ---------- chat ----------
     def chat(self, messages: list[dict], context: dict) -> dict:
         s = self.settings()
-        if s["provider"] == "openai_compatible":
-            host = urlparse(s["base_url"]).hostname or ""
-            if host not in ("localhost", "127.0.0.1", "::1") and not s["allow_remote"]:
-                return {
-                    "reply": "Remote inference is disabled. Enable 'Allow sending design data to a remote model' in Assistant settings, "
-                    "or point the base URL at a local server (e.g. Ollama).",
-                    "tool_calls": [],
-                    "proposals": [],
-                    "provider": "blocked",
-                }
+        provider = s["provider"]
+        if provider == "offline":
+            return self._chat_offline(messages, context)
+        if provider in CLOUD_VENDOR:
+            if not s["allow_remote"]:
+                return self._blocked(
+                    f"{CLOUD_VENDOR[provider].split(' (')[0]} is a cloud model: your question and design data would leave this machine. "
+                    "Tick **Allow sending design data** in the assistant settings to use it, or pick a local model."
+                )
             try:
-                return self._chat_llm(messages, context, s)
+                return self._chat_cli(messages, context, s)
             except Exception as e:  # noqa: BLE001
-                out = self._chat_offline(messages, context)
-                out["reply"] = f"_Model call failed ({type(e).__name__}: {e}); answered with the offline analyst._\n\n" + out["reply"]
-                return out
-        return self._chat_offline(messages, context)
+                return self._fallback(messages, context, e)
+        base_url = s["base_url"]
+        if provider in ("ollama", "lmstudio"):
+            base_url = next(p["base_url"] for p in prov.detect() if p["id"] == provider)
+        host = urlparse(base_url).hostname or ""
+        if host not in ("localhost", "127.0.0.1", "::1") and not s["allow_remote"]:
+            return self._blocked(
+                "Remote inference is disabled. Tick **Allow sending design data** in the assistant settings, "
+                "or point the base URL at a local server (e.g. Ollama)."
+            )
+        try:
+            return self._chat_llm(messages, context, {**s, "base_url": base_url})
+        except Exception as e:  # noqa: BLE001
+            return self._fallback(messages, context, e)
+
+    @staticmethod
+    def _blocked(reply: str) -> dict:
+        return {"reply": reply, "tool_calls": [], "proposals": [], "provider": "blocked"}
+
+    def _fallback(self, messages, context, e: Exception) -> dict:
+        out = self._chat_offline(messages, context)
+        out["reply"] = f"_Model call failed ({type(e).__name__}: {e}); answered with the offline analyst._\n\n" + out["reply"]
+        return out
+
+    @staticmethod
+    def _context_line(context: dict) -> str:
+        keys = ("tab", "design_id", "run_id", "experiment_id", "layer_id", "dimension", "overlay")
+        return "Screen context: " + json.dumps({k: context.get(k) for k in keys if context.get(k)})
+
+    def _chat_cli(self, messages, context, s) -> dict:
+        provider = s["provider"]
+        info = next((p for p in prov.detect() if p["id"] == provider), None)
+        if not info or not info.get("available"):
+            raise prov.AgentError(f"{provider} is not available on this machine")
+        history = [m for m in messages if m["role"] in ("user", "assistant")][-12:]
+        transcript = "\n\n".join(f"{'User' if m['role'] == 'user' else 'Assistant'}: {m['content']}" for m in history[:-1])
+        prompt = (
+            self._context_line(context)
+            + ("\n\nConversation so far:\n" + transcript if transcript else "")
+            + "\n\nUser: "
+            + (history[-1]["content"] if history else "")
+            + "\n\nAnswer using the fsl tools. Reply in Markdown for a chat side panel."
+        )
+        label = f"{info['name']} · {s['model']}"
+        sid = self.open_session(context, label)
+        try:
+            runner = prov.run_claude if provider == "claude_code" else prov.run_codex
+            reply = runner(info["binary"], s["model"], SYSTEM_PROMPT, prompt, self.api_base, sid)
+        finally:
+            sess = self.close_session(sid)
+        return {"reply": reply, "tool_calls": sess["calls"], "proposals": sess["proposals"], "provider": label}
 
     def _chat_llm(self, messages, context, s) -> dict:
         headers = {"Content-Type": "application/json"}
         key = self._api_key()
         if key:
             headers["Authorization"] = f"Bearer {key}"
-        ctx = f"Current design_id: {context.get('design_id')}. Current run_id: {context.get('run_id')}. Current experiment_id: {context.get('experiment_id')}."
+        ctx = self._context_line(context)
         convo = [{"role": "system", "content": SYSTEM_PROMPT + "\n" + ctx}] + [
             {"role": m["role"], "content": m["content"]} for m in messages if m["role"] in ("user", "assistant")
         ]
@@ -369,7 +530,7 @@ class Assistant:
                         args = json.loads(tc["function"].get("arguments") or "{}")
                     except json.JSONDecodeError:
                         args = {}
-                    out = self.call_tool(name, args, s["model"])
+                    out = self.call_tool(name, args, s["model"], context)
                     calls.append({"tool": name, "args": args})
                     if "proposal" in out:
                         proposals.append(out["proposal"])
@@ -385,7 +546,7 @@ class Assistant:
 
         def tool(name, **args):
             calls.append({"tool": name, "args": args})
-            return self.call_tool(name, args, "offline")
+            return self.call_tool(name, args, "offline", context)
 
         mats = self.store.latest_materials()
         mentioned = [m for m in mats if re.search(rf"\b{re.escape(m)}\b", q) or mats[m]["name"].lower().split(" (")[0] in q]
@@ -399,6 +560,18 @@ class Assistant:
             )
             reply = tool("explain_physics", topic=topic)["text"]
             return self._out(reply, calls, proposals)
+
+        dim_id = context.get("dimension") if re.search(r"this (dimension|card|metric)|explain this|what does this mean", q) else None
+        dim_id = dim_id or next((d for d, pat in DIMENSION_INTENTS if re.search(pat, q)), None)
+        if dim_id and run_id:
+            res = tool("inspect_dimensions", run_id=run_id, dimension=dim_id)
+            if "error" in res:
+                return self._out(f"I can't read that run's {dim_id} analysis: {res['error']}", calls, proposals)
+            if res["dimensions"]:
+                return self._out(self._narrate_dimension(res["dimensions"][0]), calls, proposals)
+        if dim_id and not run_id:
+            return self._out("Select a completed run (Notebook or Results) and I'll walk you through its "
+                             f"{dim_id.replace('_', ' ')} analysis.", calls, proposals)
 
         if mentioned and re.search(r"propert|conductiv|material|provenance|what is|tell me", q):
             parts = []
@@ -452,6 +625,21 @@ class Assistant:
             if proposals:
                     reply += "\n\n**Proposed what-if runs** (approve to run):\n" + "\n".join(f"- {p['label']}: {p['rationale']}" for p in proposals)
         return self._out(reply, calls, proposals)
+
+    @staticmethod
+    def _narrate_dimension(d: dict) -> str:
+        icon = {"good": "🟢", "warn": "🟡", "bad": "🔴"}.get(d["status"], "⚪")
+        lines = [f"{icon} **{d['name']}** — {d['headline']}", ""]
+        for m in d["metrics"][:6]:
+            v = m["value"]
+            vs = "—" if v is None else (f"{v:,.3g}" if isinstance(v, (int, float)) else str(v))
+            lines.append(f"- {m['label']}: **{vs}** {m.get('unit', '')}" + (f" — {m['note']}" if m.get("note") else ""))
+        if d.get("learn"):
+            lines += ["", "**What's going on:** " + d["learn"]]
+        if d.get("assumptions"):
+            lines += ["", "_Assumptions: " + "; ".join(d["assumptions"][:4]) + "._"]
+        lines.append(f"\n_Fidelity: {d.get('fidelity', 'educational approximation').replace('_', ' ')}._")
+        return "\n".join(lines)
 
     @staticmethod
     def _out(reply, calls, proposals):
