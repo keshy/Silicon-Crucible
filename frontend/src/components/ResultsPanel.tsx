@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { RunFull, RunLight } from '../api'
 import { api } from '../api'
+import type { Overlay } from '../overlay'
 import { ago, fmt, fmtSig, materialColor } from '../util'
+import { DimensionCards } from './Dimensions'
 
 type Props = {
   run: RunFull | null
@@ -10,6 +12,10 @@ type Props = {
   onRerunLatest: (id: string) => void
   onOpenAsDesign: (id: string) => void
   onCancel: (id: string) => void
+  focusedDimension: string | null
+  onFocusDimension: (id: string | null) => void
+  onShowOverlay: (o: Overlay) => void
+  onAsk: (q: string) => void
 }
 
 function Metric({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'good' | 'warn' | 'bad' }) {
@@ -26,7 +32,7 @@ export function StatusBadge({ status }: { status: string }) {
   return <span className={`badge st-${status}`}>{status}</span>
 }
 
-export function ResultsPanel({ run, live, onReproduce, onRerunLatest, onOpenAsDesign, onCancel }: Props) {
+export function ResultsPanel({ run, live, onReproduce, onRerunLatest, onOpenAsDesign, onCancel, focusedDimension, onFocusDimension, onShowOverlay, onAsk }: Props) {
   const [notes, setNotes] = useState('')
   const [showLogs, setShowLogs] = useState(false)
   const [showLims, setShowLims] = useState(false)
@@ -95,6 +101,17 @@ export function ResultsPanel({ run, live, onReproduce, onRerunLatest, onOpenAsDe
         </div>
       )}
 
+      {r.dimensions ? (
+        <>
+          <h4>Engineering scorecard</h4>
+          <div className="hint">Six ways a 3D chip can succeed or fail. Click a card to see the numbers, what's behind them, and the model's assumptions.</div>
+          <DimensionCards dims={r.dimensions} focused={focusedDimension} onFocus={onFocusDimension} onShowOverlay={onShowOverlay} onAsk={onAsk} />
+        </>
+      ) : (
+        <div className="banner">This run predates the multi-dimension analysis. Use “Reproduce” or “Re-run w/ latest materials” to score power, interconnect, stress, reliability and cost.</div>
+      )}
+
+      <h4>🌡 Thermal detail</h4>
       <div className="metrics">
         <Metric
           label="Peak temperature"

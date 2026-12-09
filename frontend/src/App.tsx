@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DesignData, Material, RunFull, RunLight } from './api'
 import { api } from './api'
-import { AssistantPanel } from './components/AssistantPanel'
+import { AssistantDrawer, type ScreenContext } from './components/AssistantDrawer'
+import { ChipView, ColorLegend } from './components/ChipView'
 import { Experiments } from './components/Experiments'
 import { LayerMap } from './components/LayerMap'
 import { MaterialsPanel } from './components/MaterialsPanel'
@@ -9,10 +10,10 @@ import { Notebook } from './components/Notebook'
 import { ResultsPanel } from './components/ResultsPanel'
 import { StackEditor } from './components/StackEditor'
 import { ValidationPanel } from './components/ValidationPanel'
-import { ColorLegend, type Overlay, Viewport3D } from './components/Viewport3D'
+import { OVERLAYS, overlayRange, type Overlay } from './overlay'
 import './App.css'
 
-type Tab = 'results' | 'notebook' | 'experiments' | 'materials' | 'assistant' | 'verification'
+type Tab = 'results' | 'notebook' | 'experiments' | 'materials' | 'verification'
 type Validation = Awaited<ReturnType<typeof api.validate>>
 
 export default function App() {
@@ -28,8 +29,9 @@ export default function App() {
   const [activeRun, setActiveRun] = useState<RunFull | null>(null)
   const [liveRun, setLiveRun] = useState<RunLight | null>(null)
   const [showResult, setShowResult] = useState(true)
-  const [overlay, setOverlay] = useState<Overlay>('temperature')
-  const [explode, setExplode] = useState(0.6)
+  const [overlay, setOverlay] = useState<Overlay>('material')
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [focusedDimension, setFocusedDimension] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('results')
   const [question, setQuestion] = useState('')
   const [uncertainty, setUncertainty] = useState(true)
@@ -133,7 +135,6 @@ export default function App() {
     const full = await api.run(id)
     setActiveRun(full)
     setShowResult(true)
-    if (full.status === 'succeeded') setOverlay((o) => (o === 'material' ? 'temperature' : o))
     if (switchTab) setTab('results')
   }
 
@@ -169,29 +170,55 @@ export default function App() {
   const result = showResult && activeRun?.status === 'succeeded' ? activeRun.result : null
   const effOverlay: Overlay = result ? overlay : 'material'
 
-  const range = useMemo<[number, number] | null>(() => {
-    if (!result || effOverlay === 'material') return null
-    let lo = Infinity
-    let hi = -Infinity
-    for (const m of Object.values(result.maps.layers)) {
-      const g = effOverlay === 'temperature' ? m.T_max_C : m.qz_top_W_cm2
-      for (const row of g)
-        for (const v of row) {
-          if (v < lo) lo = v
-          if (v > hi) hi = v
-        }
-    }
-    return [lo, hi]
-  }, [result, effOverlay])
+  const range = useMemo(() => overlayRange(result, effOverlay), [result, effOverlay])
 
   const selLayer = viewDesign?.layers.find((l) => l.id === selectedLayerId) ?? null
   const staleResult = activeRun?.result && !showResult
+  const ask = useCallback((q: string) => setPendingQuestion(q), [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault()
+        setDrawerOpen((o) => !o)
+      } else if (e.key === 'Escape') setDrawerOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const succeededRun = activeRun?.status === 'succeeded' ? activeRun : null
+  const screen: ScreenContext = {
+    tab,
+    design_id: designId,
+    run_id: showResult ? (succeededRun?.id ?? null) : null,
+    experiment_id: tab === 'experiments' ? experimentId : null,
+    layer_id: selectedLayerId,
+    dimension: tab === 'results' ? focusedDimension : null,
+    overlay: effOverlay,
+  }
+  const dimName = succeededRun?.result?.dimensions?.find((d) => d.id === focusedDimension)?.name
+  const contextLabel = [
+    tab[0].toUpperCase() + tab.slice(1),
+    design?.name ?? '',
+    screen.run_id ? `run “${succeededRun?.label || 'latest'}”` : 'no run yet',
+    selLayer ? `layer “${selLayer.name}”` : '',
+    screen.dimension && dimName ? dimName : '',
+    effOverlay !== 'material' ? `${OVERLAYS.find((o) => o.id === effOverlay)!.label} view` : '',
+  ]
+  const suggestions = [
+    ...(screen.dimension && dimName ? [`Explain the ${dimName.toLowerCase()} result in plain terms`] : []),
+    ...(selLayer ? [`What does the “${selLayer.name}” layer do?`] : []),
+    ...(screen.run_id ? ['What limits this design most, and what should I try?', 'Why is it hot, and how can I improve it?'] : ['What am I looking at?']),
+    ...(tab === 'experiments' && experimentId ? ['Compare the runs in this experiment across all dimensions'] : []),
+    'Why would anyone stack chips in 3D?',
+  ].slice(0, 5)
 
   return (
     <div className="app">
       <header>
         <div className="brand">
-          <span className="logo">◆</span> Future Silicon Lab <span className="ver">phase 1</span>
+          <span className="logo">◆</span> Future Silicon Lab <span className="ver">3D chip explorer</span>
         </div>
         <select value={designId ?? ''} onChange={(e) => loadDesign(e.target.value)}>
           {designs.map((d) => (
@@ -244,15 +271,18 @@ export default function App() {
         <section className="center">
           <div className="view-toolbar">
             <div className="seg">
-              {(['material', 'temperature', 'flux'] as Overlay[]).map((o) => (
-                <button key={o} className={effOverlay === o ? 'on' : ''} disabled={o !== 'material' && !result} onClick={() => setOverlay(o)}>
-                  {o === 'flux' ? 'heat flux' : o}
+              {OVERLAYS.map((o) => (
+                <button
+                  key={o.id}
+                  title={o.hint}
+                  className={effOverlay === o.id ? 'on' : ''}
+                  disabled={o.id !== 'material' && (!result || ((o.id === 'ir' || o.id === 'stress') && !result.dimensions))}
+                  onClick={() => setOverlay(o.id)}
+                >
+                  {o.label}
                 </button>
               ))}
             </div>
-            <label className="slider">
-              explode <input type="range" min={0} max={3} step={0.05} value={explode} onChange={(e) => setExplode(parseFloat(e.target.value))} />
-            </label>
             {staleResult && (
               <button className="mini" onClick={() => setShowResult(true)}>
                 show last result (pre-edit)
@@ -265,17 +295,18 @@ export default function App() {
               </button>
             )}
             <div className="spacer" />
-            {range && <ColorLegend range={range} label={effOverlay === 'temperature' ? '°C' : 'W/cm² (up +)'} />}
+            {range && <ColorLegend overlay={effOverlay} range={range} />}
           </div>
           {viewDesign && (
-            <Viewport3D
+            <ChipView
               design={viewDesign}
               result={result}
               overlay={effOverlay}
-              explode={explode}
               selectedLayerId={selectedLayerId}
               onSelectLayer={setSelectedLayerId}
               range={range}
+              materials={materials}
+              onAsk={ask}
             />
           )}
           <div className="bottom-strip">
@@ -290,7 +321,6 @@ export default function App() {
                 ['notebook', 'Notebook'],
                 ['experiments', 'Experiments'],
                 ['materials', 'Materials'],
-                ['assistant', 'Assistant'],
                 ['verification', 'Verification'],
               ] as [Tab, string][]
             ).map(([k, l]) => (
@@ -313,6 +343,13 @@ export default function App() {
                   loadDesign(d.id)
                 }}
                 onCancel={(id) => api.cancelRun(id)}
+                focusedDimension={focusedDimension}
+                onFocusDimension={setFocusedDimension}
+                onShowOverlay={(o) => {
+                  setShowResult(true)
+                  setOverlay(o)
+                }}
+                onAsk={ask}
               />
             )}
             {tab === 'notebook' && <Notebook runs={runs} currentDesignId={designId} activeRunId={activeRun?.id ?? null} onOpenRun={(id) => openRun(id)} />}
@@ -322,26 +359,25 @@ export default function App() {
                 activeExperimentId={experimentId}
                 onSelectExperiment={setExperimentId}
                 onOpenRun={(id) => openRun(id)}
-                onAsk={(q) => {
-                  setPendingQuestion(q)
-                  setTab('assistant')
-                }}
+                onAsk={ask}
                 refreshKey={refreshKey}
               />
             )}
             {tab === 'materials' && <MaterialsPanel materials={materials} onChanged={refreshMaterials} onRerun={async (id) => trackRun((await api.rerunLatest(id)).id)} />}
-            <div style={{ display: tab === 'assistant' ? 'contents' : 'none' }}>
-              <AssistantPanel
-                context={{ design_id: designId, run_id: activeRun?.status === 'succeeded' ? activeRun.id : null, experiment_id: experimentId }}
-                pendingQuestion={pendingQuestion}
-                onConsumedQuestion={() => setPendingQuestion(null)}
-                onRunStarted={(id) => trackRun(id, false)}
-              />
-            </div>
             {tab === 'verification' && <ValidationPanel />}
           </div>
         </aside>
       </main>
+      <AssistantDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        context={screen}
+        contextLabel={contextLabel}
+        suggestions={suggestions}
+        pendingQuestion={pendingQuestion}
+        onConsumedQuestion={() => setPendingQuestion(null)}
+        onRunStarted={(id) => trackRun(id)}
+      />
     </div>
   )
 }

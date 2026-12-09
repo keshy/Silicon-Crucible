@@ -25,6 +25,34 @@ export function Markdown({ text }: { text: string }) {
   let i = 0
   while (i < lines.length) {
     const line = lines[i]
+    const heading = /^(#{1,4})\s+(.*)$/.exec(line.trim())
+    if (heading) {
+      blocks.push(
+        <div key={`h${i}`} className={`md-h md-h${heading[1].length}`}>
+          {inline(heading[2], `h${i}`)}
+        </div>,
+      )
+      i++
+      continue
+    }
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      blocks.push(<hr key={`r${i}`} className="md-hr" />)
+      i++
+      continue
+    }
+    if (/^\s*\d+[.)] /.test(line)) {
+      const items: string[] = []
+      while (i < lines.length && /^\s*\d+[.)] /.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*\d+[.)] /, ''))
+        i++
+      }
+      blocks.push(
+        <ol key={`o${i}`}>
+          {items.map((it, j) => <li key={j}>{inline(it, `n${i}${j}`)}</li>)}
+        </ol>,
+      )
+      continue
+    }
     if (line.trim().startsWith('|')) {
       const rows: string[][] = []
       while (i < lines.length && lines[i].trim().startsWith('|')) {

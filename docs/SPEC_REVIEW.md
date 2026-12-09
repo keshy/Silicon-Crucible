@@ -99,3 +99,21 @@ See [README](../README.md). In short:
 - 3D and 2D visualization
 - an assistant with tools, approvals and an audit log, running either offline or on your own model
 - 18 backend tests
+
+
+## Update: beyond thermal
+
+Feedback was that Phase 1 was too heat-only and too abstract. The changes, pulled forward from Phases 2–4 as screening-level models:
+
+- **Five more engineering dimensions**, computed on every run from the thermal result plus a per-design `technology` block:
+  - power delivery
+  - interconnect / data movement
+  - mechanical stress & warpage
+  - reliability
+  - yield & cost
+
+  The laminate model is verified against Timoshenko's bimaterial-strip solution (benchmark 6). Default technology values were calibrated against public figures. For example, link capacity uses a 9 µm hybrid-bond pitch with 5% of sites carrying signals, because a raw pad count overstates shipped bandwidth by about 100×.
+- **Realistic, educational 3D view.** It replaces the schematic boxes, with click-to-learn cards per component and the data overlays painted on the realistic geometry.
+- **Local agent providers.** Claude Code and Codex are detected and driven headless through an MCP bridge, alongside Ollama, LM Studio and custom OpenAI-compatible endpoints. The assistant is now a global drawer that is aware of the current screen. OpenWorker remains out of scope for the reasons above.
+
+Revised sizing: these additions bring part of Phase 2 (multiphysics screening) forward. Making the non-thermal models production-grade still needs coupled FE mechanics, a PDN grid solver with transient noise, and calibrated reliability data, about 3–5 engineer-months on top of the earlier estimate.

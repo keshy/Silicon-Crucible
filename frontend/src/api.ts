@@ -13,6 +13,24 @@ export type Layer = {
   cells_z?: number | null
 }
 export type Boundary = { type: 'convection' | 'adiabatic' | 'fixed_temperature'; h_W_m2K?: number; T_C?: number }
+export type Technology = {
+  vdd_V: number
+  package_res_mohm: number
+  pdn_sheet_res_mohm_sq: number
+  power_tsv_pitch_um: number
+  tsv_diameter_um: number
+  hybrid_bond_pitch_um: number
+  microbump_pitch_um: number
+  signal_fraction: number
+  gbps_per_signal: number
+  assembly_T_C: number
+  defect_density_per_cm2: number
+  wafer_cost_usd: number
+  wafer_diameter_mm: number
+  bond_yield_per_interface: number
+  bonding_cost_usd_per_interface: number
+  known_good_die: boolean
+}
 export type DesignData = {
   schema_version: string
   name: string
@@ -23,6 +41,7 @@ export type DesignData = {
   boundaries: { top: Boundary; bottom: Boundary; sides: 'adiabatic' }
   mesh: { cells_x: number; cells_y: number; convergence_check: boolean }
   solver: { temperature_dependent_k: boolean; [k: string]: unknown }
+  technology?: Technology
 }
 export type DesignRecord = { id: string; name: string; data: DesignData; updated_at: number }
 export type Range = { nominal: number; low: number; high: number }
@@ -37,6 +56,12 @@ export type Material = {
   valid_T_C: [number, number]
   density_kg_m3?: number
   cp_J_kgK?: number
+  E_GPa?: number
+  poisson?: number
+  cte_ppm_K?: number
+  strength_MPa?: number
+  electrical_resistivity_ohm_m?: number
+  mech_note?: string
   maturity: string
   provenance: { source: string; note: string }[]
   status?: string
@@ -58,6 +83,32 @@ export type Summary = {
   nonlinear_history_K: number[]
   cells: number
   grid: [number, number, number]
+  key_metrics?: KeyMetrics
+}
+export type KeyMetrics = {
+  peak_C: number
+  ir_drop_pct: number | null
+  energy_pJ_bit: number | null
+  bandwidth_TBps: number | null
+  warpage_um: number | null
+  die_stress_MPa: number | null
+  lifetime_pct: number | null
+  cost_usd: number | null
+  stack_yield_pct: number | null
+}
+export type DimStatus = 'good' | 'warn' | 'bad' | 'n/a'
+export type Dimension = {
+  id: 'thermal' | 'power' | 'interconnect' | 'mechanical' | 'reliability' | 'yield'
+  name: string
+  status: DimStatus
+  headline: string
+  metrics: { label: string; value: number | string | null; unit: string; note?: string }[]
+  assumptions: string[]
+  learn: string
+  fidelity?: string
+  maps?: Record<string, number[][] | number>
+  layers?: { layer_id: string; name: string; material: string; cte_ppm_K: number; stress_room_MPa: number; stress_operating_MPa: number; max_abs_MPa: number; strength_MPa?: number | null }[]
+  tiers?: { layer_id: string; name: string; current_A: number; droop_mV: number; droop_pct: number; [k: string]: unknown }[]
 }
 export type LayerResult = {
   id: string
@@ -99,6 +150,7 @@ export type RunResult = {
   uncertainty: null | { peak_C_low_k: number; peak_C_high_k: number; note: string }
   elapsed_s: number
   result_fingerprint: string
+  dimensions?: Dimension[]
 }
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
 export type RunLight = {
@@ -137,6 +189,19 @@ export type Experiment = {
   created_at: number
   runs?: RunLight[]
 }
+export type ProviderModel = { id: string; label: string; description?: string }
+export type ProviderInfo = {
+  id: string
+  name: string
+  kind: 'offline' | 'cli' | 'openai_compatible'
+  available: boolean
+  local?: boolean | null
+  detail?: string
+  version?: string
+  base_url?: string
+  models: ProviderModel[]
+}
+export type AssistantSettings = { provider: string; base_url: string; model: string; allow_remote: boolean; has_api_key: boolean }
 export type Proposal = { type: 'run_variant'; design_id?: string | null; run_id?: string | null; patches: Record<string, unknown>; label: string; rationale: string }
 export type ChatReply = { reply: string; tool_calls: { tool: string; args: unknown }[]; proposals: Proposal[]; provider: string }
 export type Benchmark = {
@@ -228,8 +293,8 @@ export const api = {
     req<Experiment>('POST', '/api/experiments', body),
   validation: (refresh = false) =>
     req<{ results: Benchmark[]; ran_at: number; elapsed_s: number; solver: { id: string; version: string } }>('GET', `/api/validation?refresh=${refresh}`),
-  assistantSettings: () =>
-    req<{ provider: string; base_url: string; model: string; allow_remote: boolean; has_api_key: boolean }>('GET', '/api/assistant/settings'),
+  assistantSettings: () => req<AssistantSettings>('GET', '/api/assistant/settings'),
+  providers: (refresh = false) => req<{ providers: ProviderInfo[]; settings: AssistantSettings }>('GET', `/api/assistant/providers?refresh=${refresh}`),
   saveAssistantSettings: (s: Record<string, unknown>) => req<Record<string, unknown>>('PUT', '/api/assistant/settings', s),
   chat: (messages: { role: string; content: string }[], context: Record<string, string | null | undefined>) =>
     req<ChatReply>('POST', '/api/assistant/chat', { messages, context }),

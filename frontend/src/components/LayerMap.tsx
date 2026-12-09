@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DesignData, Layer, RunResult } from '../api'
-import type { Overlay } from './Viewport3D'
-import { materialColor, turbo } from '../util'
+import { colorFor, OVERLAYS, overlayGrid, overlayScalar, type Overlay } from '../overlay'
+import { materialColor } from '../util'
 
 type Props = {
   design: DesignData
@@ -18,8 +18,9 @@ export function LayerMap({ design, layer, result, overlay, range }: Props) {
   const [size, setSize] = useState(260)
   const fx = design.footprint.x_mm
   const fy = design.footprint.y_mm
-  const maps = layer && result ? result.maps.layers[layer.id] : null
-  const grid = maps && overlay !== 'material' ? (overlay === 'temperature' ? maps.T_max_C : maps.qz_top_W_cm2) : null
+  const grid = layer ? overlayGrid(result, layer.id, overlay) : null
+  const scalar = layer && overlay === 'stress' ? overlayScalar(result, layer.id, overlay) : null
+  const meta = OVERLAYS.find((o) => o.id === overlay)!
 
   useEffect(() => {
     const el = wrap.current
@@ -51,7 +52,7 @@ export function LayerMap({ design, layer, result, overlay, range }: Props) {
       const span = range[1] - range[0] || 1
       for (let j = 0; j < ny; j++)
         for (let i = 0; i < nx; i++) {
-          const [r, g, b] = turbo((grid[j][i] - range[0]) / span)
+          const [r, g, b] = colorFor(overlay)((grid[j][i] - range[0]) / span)
           const o = ((ny - 1 - j) * nx + i) * 4
           img.data[o] = r
           img.data[o + 1] = g
@@ -64,6 +65,13 @@ export function LayerMap({ design, layer, result, overlay, range }: Props) {
       off.getContext('2d')!.putImageData(img, 0, 0)
       ctx.imageSmoothingEnabled = true
       ctx.drawImage(off, 0, 0, W, H)
+    } else if (scalar !== null && range) {
+      const [r, g, b] = colorFor(overlay)((scalar - range[0]) / (range[1] - range[0] || 1))
+      ctx.fillStyle = `rgb(${r},${g},${b})`
+      ctx.fillRect(0, 0, W, H)
+      ctx.fillStyle = '#111'
+      ctx.font = '600 14px ui-sans-serif, system-ui'
+      ctx.fillText(`${scalar > 0 ? '+' : ''}${scalar.toFixed(0)} MPa ${scalar > 0 ? 'tension' : 'compression'} (uniform in-plane, laminate model)`, 8, 20)
     } else {
       ctx.fillStyle = materialColor(layer.material)
       ctx.fillRect(0, 0, W, H)
@@ -98,14 +106,14 @@ export function LayerMap({ design, layer, result, overlay, range }: Props) {
       ctx.arc(x, y, 7, 0, Math.PI * 2)
       ctx.stroke()
     }
-  }, [layer, grid, range, W, H, fx, fy, result])
+  }, [layer, grid, scalar, overlay, range, W, H, fx, fy, result])
 
   if (!layer) return <div className="layermap empty">Select a layer</div>
 
   return (
     <div className="layermap" ref={wrap}>
       <div className="layermap-title">
-        {layer.name} <span className="muted">· top view{grid ? (overlay === 'temperature' ? ' · max T through thickness' : ' · vertical heat flux at top face') : ' · materials & sources'}</span>
+        {layer.name} <span className="muted">· top view · {grid || scalar !== null ? meta.hint.toLowerCase() : overlay === 'material' ? 'materials & sources' : `no ${meta.label} data for this layer`}</span>
       </div>
       <canvas
         ref={ref}
@@ -118,7 +126,7 @@ export function LayerMap({ design, layer, result, overlay, range }: Props) {
           if (grid) {
             const i = Math.min(grid[0].length - 1, Math.floor((x / fx) * grid[0].length))
             const j = Math.min(grid.length - 1, Math.floor((y / fy) * grid.length))
-            s += overlay === 'temperature' ? ` · ${grid[j][i].toFixed(2)} °C` : ` · ${grid[j][i].toFixed(1)} W/cm²`
+            s += ` · ${grid[j][i].toFixed(overlay === 'temperature' ? 2 : 1)} ${meta.unit.split(' ')[0]}`
           }
           setHover(s)
         }}

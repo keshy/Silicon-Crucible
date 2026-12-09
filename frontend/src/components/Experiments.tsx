@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Experiment, Material } from '../api'
+import type { Experiment, KeyMetrics, Material } from '../api'
 import { api } from '../api'
 import { BarChart } from './Chart'
 import { StatusBadge } from './ResultsPanel'
@@ -7,6 +7,18 @@ import { NumField } from './StackEditor'
 import { ago, fmt } from '../util'
 
 type Catalog = Awaited<ReturnType<typeof api.experimentCatalog>>
+
+const METRICS: { key: keyof KeyMetrics; label: string; unit: string; ref?: { value: number; label: string } }[] = [
+  { key: 'peak_C', label: 'Peak temperature', unit: '°C', ref: { value: 105, label: '105 °C junction limit' } },
+  { key: 'ir_drop_pct', label: 'Worst supply droop', unit: '% Vdd', ref: { value: 5, label: '5% budget' } },
+  { key: 'energy_pJ_bit', label: 'Energy per bit moved', unit: 'pJ' },
+  { key: 'bandwidth_TBps', label: 'Die-to-die link capacity', unit: 'TB/s' },
+  { key: 'warpage_um', label: 'Warpage at room temp', unit: 'µm', ref: { value: 75, label: 'warn 75 µm' } },
+  { key: 'die_stress_MPa', label: 'Peak die stress', unit: 'MPa' },
+  { key: 'lifetime_pct', label: 'Lifetime vs design point', unit: '%' },
+  { key: 'stack_yield_pct', label: 'Stack yield', unit: '%' },
+  { key: 'cost_usd', label: 'Silicon cost per good stack', unit: 'USD' },
+]
 
 type Props = {
   materials: Material[]
@@ -30,6 +42,7 @@ export function Experiments({ materials, activeExperimentId, onSelectExperiment,
   const [uncertainty, setUncertainty] = useState(true)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [metric, setMetric] = useState<keyof KeyMetrics>('ir_drop_pct')
 
   useEffect(() => {
     api.experimentCatalog().then(setCatalog)
@@ -149,7 +162,7 @@ export function Experiments({ materials, activeExperimentId, onSelectExperiment,
         <div className="exp-detail">
           <div className="row between">
             <h4>{active.name}</h4>
-            <button className="mini" onClick={() => onAsk('Compare the runs in this experiment and summarize the trend.')}>
+            <button className="mini" onClick={() => onAsk('Compare the runs in this experiment across all dimensions and explain the trade-offs.')}>
               Ask assistant
             </button>
           </div>
@@ -157,7 +170,7 @@ export function Experiments({ materials, activeExperimentId, onSelectExperiment,
             {done.length}/{fullRuns.length} complete · {ago(active.created_at)}
           </div>
           <BarChart
-            title="Peak temperature (bars: material-range envelope)"
+            title="Peak temperature (whiskers: material-range envelope)"
             unit="°C"
             refLine={{ value: 105, label: '105 °C junction limit' }}
             bars={fullRuns.map((r) => ({
@@ -168,18 +181,37 @@ export function Experiments({ materials, activeExperimentId, onSelectExperiment,
               pending: r.status !== 'succeeded',
             }))}
           />
-          <BarChart
-            title="Thermal resistance, peak-to-coolant"
-            unit="K/W"
-            height={160}
-            bars={fullRuns.map((r) => ({ label: r.label || '', value: r.summary?.R_th_peak_K_W ?? null, pending: r.status !== 'succeeded' }))}
-          />
+          <div className="metric-picker">
+            {METRICS.filter((m) => m.key !== 'peak_C').map((m) => (
+              <button key={m.key} className={metric === m.key ? 'on' : ''} onClick={() => setMetric(m.key)}>
+                {m.label}
+              </button>
+            ))}
+          </div>
+          {(() => {
+            const m = METRICS.find((x) => x.key === metric)!
+            const lifetime = m.key === 'lifetime_pct'
+            return (
+              <BarChart
+                title={`${m.label}${lifetime ? ' (capped at 1000%)' : ''}`}
+                unit={m.unit}
+                height={170}
+                refLine={m.ref}
+                bars={fullRuns.map((r) => {
+                  const v = r.summary?.key_metrics?.[m.key] ?? null
+                  return { label: r.label || '', value: v === null ? null : lifetime ? Math.min(v, 1000) : v, pending: r.status !== 'succeeded' }
+                })}
+              />
+            )
+          })()}
           <table className="tbl">
             <thead>
               <tr>
                 <th>Variant</th>
                 <th>Peak °C</th>
-                <th>Power W</th>
+                <th>Droop %</th>
+                <th>Warp µm</th>
+                <th>$ / stack</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -188,7 +220,9 @@ export function Experiments({ materials, activeExperimentId, onSelectExperiment,
                 <tr key={r.id} className="clickable" onClick={() => onOpenRun(r.id)}>
                   <td>{r.label}</td>
                   <td>{fmt(r.summary?.peak_C, 1)}</td>
-                  <td>{fmt(r.summary?.total_power_W, 0)}</td>
+                  <td>{fmt(r.summary?.key_metrics?.ir_drop_pct, 1)}</td>
+                  <td>{fmt(r.summary?.key_metrics?.warpage_um, 0)}</td>
+                  <td>{fmt(r.summary?.key_metrics?.cost_usd, 0)}</td>
                   <td>
                     <StatusBadge status={r.status} />
                   </td>

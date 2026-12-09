@@ -632,7 +632,12 @@ class Assistant:
         lines = [f"{icon} **{d['name']}** — {d['headline']}", ""]
         for m in d["metrics"][:6]:
             v = m["value"]
-            vs = "—" if v is None else (f"{v:,.3g}" if isinstance(v, (int, float)) else str(v))
+            if v is None:
+                vs = "—"
+            elif isinstance(v, (int, float)):
+                vs = f"{v:,.0f}" if 1e3 <= abs(v) < 1e7 else f"{v:.3g}"
+            else:
+                vs = str(v)
             lines.append(f"- {m['label']}: **{vs}** {m.get('unit', '')}" + (f" — {m['note']}" if m.get("note") else ""))
         if d.get("learn"):
             lines += ["", "**What's going on:** " + d["learn"]]

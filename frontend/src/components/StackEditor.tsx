@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Boundary, DesignData, Layer, Material, Rect } from '../api'
+import type { Boundary, DesignData, Layer, Material, Rect, Technology } from '../api'
 import { LAYER_KINDS, MATURITY_LABEL, materialColor, uid } from '../util'
 
 export function NumField({
@@ -89,6 +89,60 @@ function BoundaryEditor({ label, b, onChange }: { label: string; b: Boundary; on
   )
 }
 
+const TECH_DEFAULTS: Technology = {
+  vdd_V: 0.75,
+  package_res_mohm: 0.15,
+  pdn_sheet_res_mohm_sq: 50,
+  power_tsv_pitch_um: 150,
+  tsv_diameter_um: 5,
+  hybrid_bond_pitch_um: 9,
+  microbump_pitch_um: 40,
+  signal_fraction: 0.05,
+  gbps_per_signal: 2,
+  assembly_T_C: 150,
+  defect_density_per_cm2: 0.1,
+  wafer_cost_usd: 17000,
+  wafer_diameter_mm: 300,
+  bond_yield_per_interface: 0.99,
+  bonding_cost_usd_per_interface: 2,
+  known_good_die: true,
+}
+
+const TECH_FIELDS: { group: string; fields: [keyof Technology, string, string, string][] }[] = [
+  {
+    group: '⚡ Power delivery',
+    fields: [
+      ['vdd_V', 'Supply voltage', 'V', 'Lower Vdd saves power but every mV of droop becomes a bigger share'],
+      ['package_res_mohm', 'Package resistance', 'mΩ', 'Board → bumps loop resistance'],
+      ['pdn_sheet_res_mohm_sq', 'On-die grid sheet R', 'mΩ/□', 'Top-metal power grid; sets lateral droop'],
+      ['power_tsv_pitch_um', 'Power TSV pitch', 'µm', 'Denser TSVs = less droop in upper tiers, less area for logic'],
+      ['tsv_diameter_um', 'TSV diameter', 'µm', ''],
+    ],
+  },
+  {
+    group: '🔗 Interconnect',
+    fields: [
+      ['hybrid_bond_pitch_um', 'Hybrid-bond pitch', 'µm', 'Industry today ≈ 3–10 µm'],
+      ['microbump_pitch_um', 'Microbump pitch', 'µm', 'Industry today ≈ 25–55 µm'],
+      ['signal_fraction', 'Signal share of bonds', '0–1', 'Rest are power, ground, dummy'],
+      ['gbps_per_signal', 'Data rate per signal', 'Gb/s', ''],
+    ],
+  },
+  {
+    group: '🧱 Mechanical',
+    fields: [['assembly_T_C', 'Stress-free temperature', '°C', 'Bonding / underfill cure temperature; stress builds as it cools']],
+  },
+  {
+    group: '💲 Yield & cost',
+    fields: [
+      ['defect_density_per_cm2', 'Defect density', '/cm²', 'Mature node ≈ 0.05–0.1, new node 0.2+'],
+      ['wafer_cost_usd', 'Wafer cost', 'USD', 'Leading-edge 300 mm ≈ $17–25k'],
+      ['bond_yield_per_interface', 'Bond yield per interface', '0–1', ''],
+      ['bonding_cost_usd_per_interface', 'Bonding cost per interface', 'USD', ''],
+    ],
+  },
+]
+
 type Props = {
   design: DesignData
   onChange: (d: DesignData) => void
@@ -99,7 +153,7 @@ type Props = {
 }
 
 export function StackEditor({ design, onChange, materials, selectedLayerId, onSelectLayer, validation }: Props) {
-  const [section, setSection] = useState<'stack' | 'env'>('stack')
+  const [section, setSection] = useState<'stack' | 'env' | 'tech'>('stack')
   const layers = design.layers
   const selIdx = layers.findIndex((l) => l.id === selectedLayerId)
   const sel = selIdx >= 0 ? layers[selIdx] : null
@@ -141,7 +195,10 @@ export function StackEditor({ design, onChange, materials, selectedLayerId, onSe
           Stack
         </button>
         <button className={section === 'env' ? 'on' : ''} onClick={() => setSection('env')}>
-          Design · cooling · mesh
+          Cooling · mesh
+        </button>
+        <button className={section === 'tech' ? 'on' : ''} onClick={() => setSection('tech')}>
+          Process
         </button>
       </div>
 
@@ -206,6 +263,40 @@ export function StackEditor({ design, onChange, materials, selectedLayerId, onSe
             />
             Temperature-dependent conductivity k(T)
           </label>
+        </div>
+      )}
+
+      {section === 'tech' && (
+        <div className="section tech">
+          <div className="hint">
+            Technology assumptions behind the power, interconnect, mechanical, reliability and cost dimensions. Hover a field for context. Changes apply on the next run.
+          </div>
+          {TECH_FIELDS.map((g) => (
+            <div key={g.group}>
+              <h4>{g.group}</h4>
+              {g.fields.map(([k, label, unit, tip]) => {
+                const t = { ...TECH_DEFAULTS, ...(design.technology ?? {}) }
+                return (
+                  <div className="row" key={k} title={tip}>
+                    <span className="lbl wide">{label}</span>
+                    <NumField value={t[k] as number} onChange={(v) => onChange({ ...design, technology: { ...t, [k]: v } })} width={74} />
+                    <span className="unit">{unit}</span>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+          <label className="row check" title="Test each die before stacking so one bad die doesn't scrap the stack">
+            <input
+              type="checkbox"
+              checked={(design.technology ?? TECH_DEFAULTS).known_good_die}
+              onChange={(e) => onChange({ ...design, technology: { ...TECH_DEFAULTS, ...(design.technology ?? {}), known_good_die: e.target.checked } })}
+            />
+            Known-good-die testing before stacking
+          </label>
+          <button className="mini" onClick={() => onChange({ ...design, technology: TECH_DEFAULTS })}>
+            Reset to defaults
+          </button>
         </div>
       )}
 
