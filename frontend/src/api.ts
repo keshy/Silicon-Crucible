@@ -1,0 +1,239 @@
+export type Rect = { x_mm: number; y_mm: number; w_mm: number; h_mm: number }
+export type HeatSource = { id: string; name: string; rect: Rect; power_W: number }
+export type MaterialRegion = { id: string; name: string; rect: Rect; material: string }
+export type Layer = {
+  id: string
+  name: string
+  kind: string
+  thickness_um: number
+  material: string
+  background_power_W?: number
+  sources?: HeatSource[]
+  regions?: MaterialRegion[]
+  cells_z?: number | null
+}
+export type Boundary = { type: 'convection' | 'adiabatic' | 'fixed_temperature'; h_W_m2K?: number; T_C?: number }
+export type DesignData = {
+  schema_version: string
+  name: string
+  description?: string
+  geometry_class: 'conceptual' | 'manufacturing_accurate'
+  footprint: { x_mm: number; y_mm: number }
+  layers: Layer[]
+  boundaries: { top: Boundary; bottom: Boundary; sides: 'adiabatic' }
+  mesh: { cells_x: number; cells_y: number; convergence_check: boolean }
+  solver: { temperature_dependent_k: boolean; [k: string]: unknown }
+}
+export type DesignRecord = { id: string; name: string; data: DesignData; updated_at: number }
+export type Range = { nominal: number; low: number; high: number }
+export type Material = {
+  id: string
+  version: number
+  name: string
+  category: string
+  k_xy_W_mK: Range
+  k_z_W_mK: Range
+  temperature_model: { type: string; T_ref_K: number; exponent: number } | null
+  valid_T_C: [number, number]
+  density_kg_m3?: number
+  cp_J_kgK?: number
+  maturity: string
+  provenance: { source: string; note: string }[]
+  status?: string
+  note?: string
+  author?: string
+  created_at?: number
+}
+export type Summary = {
+  peak_C: number
+  peak_location: { x_mm: number; y_mm: number; z_um: number; layer_id: string; layer_name: string }
+  reference_T_C: number
+  total_power_W: number
+  R_th_peak_K_W: number | null
+  heat_out_top_W: number
+  heat_out_bottom_W: number
+  energy_balance_rel_error: number
+  rel_residual: number
+  linear_iterations: number[]
+  nonlinear_history_K: number[]
+  cells: number
+  grid: [number, number, number]
+}
+export type LayerResult = {
+  id: string
+  name: string
+  kind: string
+  material: string
+  z0_um: number
+  z1_um: number
+  cells_z: number
+  T_max_C: number
+  T_mean_C: number
+  T_min_C: number
+  power_W: number
+  avg_power_density_W_cm2: number
+  qz_top_max_W_cm2: number
+}
+export type RunResult = {
+  summary: Summary
+  layers: LayerResult[]
+  maps: { nx: number; ny: number; layers: Record<string, { T_max_C: number[][]; qz_top_W_cm2: number[][] }> }
+  hotspot_column: {
+    x_mm: number
+    y_mm: number
+    layers: { layer_id: string; name: string; material: string; T_bottom_C: number; T_top_C: number; T_max_C: number; dT_K: number }[]
+    top_film_dT_K: number
+    bottom_film_dT_K: number
+  }
+  warnings: string[]
+  limitations: string[]
+  fidelity: string
+  convergence: null | {
+    coarse_grid: number[]
+    peak_rise_fine_K: number
+    peak_rise_coarse_K: number
+    rel_change: number
+    richardson_error_est_K: number
+    ok: boolean
+  }
+  uncertainty: null | { peak_C_low_k: number; peak_C_high_k: number; note: string }
+  elapsed_s: number
+  result_fingerprint: string
+}
+export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+export type RunLight = {
+  id: string
+  design_id: string | null
+  experiment_id: string | null
+  label: string | null
+  question: string | null
+  status: RunStatus
+  created_at: number
+  started_at: number | null
+  finished_at: number | null
+  input_hash: string
+  result_fingerprint: string | null
+  error: string | null
+  reproduces: string | null
+  notes: string
+  logs?: string
+  summary?: Summary | null
+  design_name?: string
+}
+export type RunFull = RunLight & {
+  design_snapshot: DesignData
+  materials_snapshot: Record<string, Material>
+  options: { uncertainty: boolean }
+  environment: Record<string, unknown>
+  result: RunResult | null
+  reproduction?: { original_run: string; fingerprint_match: boolean; input_hash_match: boolean; peak_abs_diff_K: number }
+}
+export type Experiment = {
+  id: string
+  kind: string
+  name: string
+  question: string
+  params: Record<string, unknown>
+  created_at: number
+  runs?: RunLight[]
+}
+export type Proposal = { type: 'run_variant'; design_id?: string | null; run_id?: string | null; patches: Record<string, unknown>; label: string; rationale: string }
+export type ChatReply = { reply: string; tool_calls: { tool: string; args: unknown }[]; proposals: Proposal[]; provider: string }
+export type Benchmark = {
+  id: string
+  name: string
+  description: string
+  quantity: string
+  expected: number
+  computed: number
+  rel_error: number
+  tolerance: number
+  passed: boolean
+}
+
+export class ApiError extends Error {
+  detail: unknown
+  constructor(message: string, detail: unknown) {
+    super(message)
+    this.detail = detail
+  }
+}
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) {
+    let detail: unknown = res.statusText
+    try {
+      detail = (await res.json()).detail
+    } catch {
+      /* non-JSON error body */
+    }
+    const msg = Array.isArray(detail)
+      ? detail.map((d: { loc?: string; msg?: string }) => `${d.loc ?? ''}: ${d.msg ?? ''}`).join('\n')
+      : String(detail)
+    throw new ApiError(msg, detail)
+  }
+  return res.json() as Promise<T>
+}
+
+export const api = {
+  designs: () => req<{ id: string; name: string; updated_at: number }[]>('GET', '/api/designs'),
+  design: (id: string) => req<DesignRecord>('GET', `/api/designs/${id}`),
+  createDesign: (d: DesignData) => req<DesignRecord>('POST', '/api/designs', d),
+  saveDesign: (id: string, d: DesignData) => req<DesignRecord>('PUT', `/api/designs/${id}`, d),
+  deleteDesign: (id: string) => req<{ ok: boolean }>('DELETE', `/api/designs/${id}`),
+  validate: (d: DesignData) =>
+    req<{ ok: boolean; errors: { loc: string; msg: string }[]; cells?: number; total_power_W?: number }>('POST', '/api/designs/validate', d),
+  templates: () => req<{ id: string; name: string }[]>('GET', '/api/templates'),
+  fromTemplate: (id: string) => req<DesignRecord>('POST', `/api/templates/${id}`),
+  materials: () => req<Material[]>('GET', '/api/materials'),
+  materialVersions: (id: string) => req<Material[]>('GET', `/api/materials/${id}/versions`),
+  materialImpact: (id: string) =>
+    req<{ latest_version: number; impacted_runs: { run_id: string; label: string; used_version: number }[] }>('GET', `/api/materials/${id}/impact`),
+  newMaterialVersion: (m: Partial<Material> & { note: string }) => req<Material>('POST', '/api/materials', m),
+  proposals: () => req<Material[]>('GET', '/api/materials/proposals'),
+  reviewMaterial: (id: string, v: number, action: 'accept' | 'reject') => req<Material>('POST', `/api/materials/${id}/${v}/${action}`),
+  runs: (q: { design_id?: string; experiment_id?: string } = {}) =>
+    req<RunLight[]>('GET', `/api/runs?${new URLSearchParams(q as Record<string, string>)}`),
+  run: (id: string) => req<RunFull>('GET', `/api/runs/${id}`),
+  runStatus: (id: string) => req<RunLight>('GET', `/api/runs/${id}/status`),
+  startRun: (body: { design_id?: string; design?: DesignData; question?: string; label?: string; options?: { uncertainty: boolean } }) =>
+    req<RunLight>('POST', '/api/runs', body),
+  cancelRun: (id: string) => req<RunLight>('POST', `/api/runs/${id}/cancel`),
+  reproduce: (id: string) => req<RunLight>('POST', `/api/runs/${id}/reproduce`),
+  rerunLatest: (id: string) => req<RunLight>('POST', `/api/runs/${id}/rerun-latest`),
+  runToDesign: (id: string) => req<DesignRecord>('POST', `/api/runs/${id}/to-design`),
+  annotate: (id: string, notes: string) => req<RunLight>('PATCH', `/api/runs/${id}`, { notes }),
+  compare: (ids: string[]) =>
+    req<
+      {
+        id: string
+        label: string
+        summary: Summary
+        layers: LayerResult[]
+        uncertainty: RunResult['uncertainty']
+        convergence: RunResult['convergence']
+        warnings: string[]
+        materials: Record<string, number>
+      }[]
+    >('GET', `/api/compare?ids=${ids.join(',')}`),
+  experimentCatalog: () => req<{ kind: string; name: string; question: string; params: Record<string, unknown> }[]>('GET', '/api/experiments/catalog'),
+  experiments: () => req<Experiment[]>('GET', '/api/experiments'),
+  experiment: (id: string) => req<Experiment>('GET', `/api/experiments/${id}`),
+  startExperiment: (body: { kind: string; params?: Record<string, unknown>; uncertainty?: boolean; question?: string }) =>
+    req<Experiment>('POST', '/api/experiments', body),
+  validation: (refresh = false) =>
+    req<{ results: Benchmark[]; ran_at: number; elapsed_s: number; solver: { id: string; version: string } }>('GET', `/api/validation?refresh=${refresh}`),
+  assistantSettings: () =>
+    req<{ provider: string; base_url: string; model: string; allow_remote: boolean; has_api_key: boolean }>('GET', '/api/assistant/settings'),
+  saveAssistantSettings: (s: Record<string, unknown>) => req<Record<string, unknown>>('PUT', '/api/assistant/settings', s),
+  chat: (messages: { role: string; content: string }[], context: Record<string, string | null | undefined>) =>
+    req<ChatReply>('POST', '/api/assistant/chat', { messages, context }),
+  approve: (proposal: Proposal) => req<RunLight>('POST', '/api/assistant/approve', { proposal }),
+  audit: () => req<{ id: number; at: number; provider: string; tool: string; args: unknown; summary: string }[]>('GET', '/api/audit'),
+  solvers: () => req<{ id: string; version: string; capabilities: Record<string, string[]> }[]>('GET', '/api/solvers'),
+}

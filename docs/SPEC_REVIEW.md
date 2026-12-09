@@ -1,0 +1,101 @@
+# Future Silicon Lab — spec review, sizing, and build decisions
+
+Review of `future_silicon_lab_spec.md` v0.1 (Dec 9, 2026).
+
+## Verdict
+
+The vision and the architectural principles are sound. The separation of solver, scientific data and AI; immutable, version-pinned runs; and research treated as a proposal rather than truth are all the right calls, and they are cheap to get right on day one but expensive to retrofit later.
+
+As a *functional spec*, though, it is really a multi-year roadmap. Only Phase 1 is concrete enough to build. Phases 3 and 4 are each larger than Phase 1, and the spec has no quantitative acceptance criteria anywhere. I built Phase 1 as a verified vertical slice and pulled forward the cheap, high-leverage pieces of Phases 2 and 3 (material versioning, the review queue, impact analysis, a solver capability manifest, and parameter sweeps).
+
+## Critique
+
+### 1. "Validated" conflates verification with validation
+Section 4's "required checks" (analytical benchmarks, energy conservation, mesh convergence, regression tests) are **verification**: they show the code solves the equations correctly. **Validation** — showing the model matches real hardware — needs measured data that a personal lab won't have for hypothetical stacks. If Phase 1's acceptance criterion says "validated steady-state solver", it is either unattainable or will be quietly redefined.
+**Decision:** the solver is *verified* (5 analytical benchmarks, observed 2nd-order convergence, energy balance on every run). Every result carries the fidelity label "educational approximation" until it is calibrated against published measurements.
+
+### 2. Input uncertainty dominates numerical precision — the spec under-weights this
+The first stack-height runs make this concrete. For a 4-layer, 48 W stack:
+- The nominal peak is 103 °C. Setting every material to its low or high literature bound gives **84–167 °C**.
+- The TIM accounts for 36% of the temperature rise, the convection film 31% and the BEOL effective medium about 18%. These are the least-characterized inputs; they're effective-medium estimates, not measurements.
+- The solver's own discretization error is about 0.1 K.
+
+So the solver is roughly 1000× more precise than its inputs. The highest-value investment is therefore material provenance, uncertainty envelopes and sensitivity analysis, not fancier physics. The spec lists these items, but the roadmap prioritizes multiphysics.
+**Decision:** every run can report a material-range envelope. Material maturity labels are visible everywhere. The assistant reports the temperature budget layer by layer so you can see which assumption drives the answer.
+
+### 3. Geometry model is under-specified and implies a huge leap
+"Create, arrange, stack, **rotate**… TSVs, **cooling channels**" implies arbitrary 3D CAD plus unstructured meshing (the FEniCSx path). That is a different product. A layer stack with rectangular material regions and heat sources covers 3D-IC thermal exploration very well and solves in about 1 s.
+**Decision:** the canonical schema (`fsl.design/1`) is a layer stack with rectangular regions and sources, explicit units and validation. Known gaps to close in Phase 2:
+- per-layer extents (lids larger than dies)
+- multiple dies per layer (2.5D side-by-side; partially possible today with regions)
+- non-adiabatic sides
+
+### 4. Solver technology choice
+FiPy adds a dependency with no advantage for structured, layered conduction. A purpose-built finite-volume scheme with algebraic multigrid (AMG) preconditioned CG solves 120k–250k cells in 1–2 s. A direct sparse solve took 38 s at 140k cells and 165 s at 245k. FEniCSx is heavy on macOS (conda only) and should live in an out-of-process adapter if and when unstructured geometry arrives.
+
+### 5. Plugin framework is premature as specified, and its sandboxing is underestimated
+Building a registry, rollback and sandboxing before a second solver or physics model exists produces an abstraction fitted to a sample of one. Sandboxing untrusted *in-process Python* on macOS is not practically achievable.
+**Recommendation:**
+- Materials plugins are versioned **data** (done).
+- Solver plugins are **out-of-process executables** that consume the canonical JSON schema and declare a capability manifest (the manifest exists now at `/api/solvers`). This gives OS-level isolation for free.
+- Build the registry when the second solver lands.
+
+### 6. OpenWorker is an unverified dependency
+The spec names OpenWorker as preferred but notes that its API and licensing are unconfirmed. I did not take a dependency on it.
+**Decision:** the assistant sits behind an adapter that speaks the OpenAI-compatible chat-completions and tool-calling protocol. That covers Ollama, LM Studio, llama.cpp, OpenAI and most hosted models. There is also a deterministic offline analyst that needs no model. OpenWorker can be added behind the same interface after due diligence.
+
+### 7. Research intelligence (section 3.6) is the highest-risk subsystem
+- Publisher terms of service and paywalls make "monitoring conference publications and vendor disclosures" mostly a legal and scraping problem.
+- LLM extraction of numeric properties with units, test conditions and uncertainty from PDFs is unreliable enough that everything needs human review.
+
+The valuable and cheap part is what happens *after* extraction: the review queue, immutable versions and impact analysis. That part is built now.
+**Recommendation for Phase 3:** scope sources to arXiv, OpenAlex and Semantic Scholar APIs, plus manual PDF drop with LLM-assisted extraction into the existing review queue.
+
+### 8. Two of the four initial experiments need physics that isn't in Phase 1
+- **Microfluidic or interlayer cooling** (experiment 3) needs conjugate heat transfer (Phase 4). Phase 1 can only approximate it with a heat-transfer coefficient (h) boundary, and the app flags this.
+- **Compute-memory integration** (experiment 4: data-movement energy, bandwidth) needs an architecture and performance model — energy per bit per mm, link and memory models. That is not continuum physics and needs its own spec.
+
+Experiments 1 and 2 are fully supported; experiment 3 is supported with caveats.
+
+### 9. Missing quantitative requirements
+The spec has no target accuracy, solve time, model size or UI latency. These are the targets I adopted:
+
+| Requirement | Target used |
+|---|---|
+| Solver verification | 1D cases < 1e-3 relative error; 3D spreading < 1% with observed order > 1.5 |
+| Energy balance per run | < 1e-6 (achieved ~1e-13) |
+| Mesh convergence flag | > 2% change in peak rise between half and full resolution |
+| Solve time | ≤ 5 s for a 12-layer stack (≈120k cells, k(T) nonlinear) |
+| Reproduction | identical input hash; result fingerprint equal at 1 µK rounding |
+
+### 10. Smaller points
+- **Tauri packaging** of a Python backend means bundling a signed, notarized Python sidecar (PyInstaller or similar). That takes weeks, not days. A local browser app is enough for Phase 1.
+- **Reproducibility across machines:** floating-point results can differ in the last bits across BLAS builds and CPUs. The spec should define a reproduction tolerance (I fingerprint at 1 µK).
+- **"Understand bottlenecks with an AI collaborator"** needs a concrete artifact. I added the layer-by-layer temperature budget through the hotspot column, which both the UI and the assistant use.
+- **Agent safety:** in addition to "require approval", the agent's tools should be read-only, with mutations returned as proposals. That's how it's implemented.
+
+## Sizing
+
+Estimates assume one senior engineer comfortable with both scientific computing and full-stack work. Ranges reflect uncertainty, not padding.
+
+| Phase | Scope | Estimate | Key risk |
+|---|---|---|---|
+| 1 — Working prototype | As built here, hardened: UX polish, more templates, docs, sample datasets | **built today as a working slice; 3–5 more weeks to production quality** | material data quality |
+| 2 — Extensible core | Out-of-process solver plugins and registry, transient thermal, power delivery and IR drop (electrical conduction on the same grid), per-layer extents and 2.5D, sweep/sensitivity engine, Tauri + signed Python sidecar, validation dashboard | **3–4 months** | packaging and signing; plugin contract design |
+| 3 — Living research lab | Literature connectors, PDF extraction into the review queue, scheduler, agent memory, OpenWorker evaluation | **3–5 months** | extraction accuracy; licensing |
+| 4 — Multiphysics | Electrothermal coupling, stress (FEM), conjugate fluid cooling, interconnect RC, optimization | **6–12+ months** | needs FEM/CFD expertise and validation data |
+
+**Total to the north star:** about 12–24 engineer-months. The marginal value per month is highest in Phase 1, Phase 2's sensitivity analysis and per-layer extents, and Phase 3's review queue, all of which make answers more trustworthy. It is lowest in Phase 4.
+
+## What was built (Phase 1 slice)
+
+See [README](../README.md). In short:
+- canonical schema
+- verified finite-volume thermal solver with temperature-dependent k
+- convergence and uncertainty checks
+- immutable, reproducible run notebook with export
+- the spec's experiments 1–3 as one-click sweeps
+- versioned materials with provenance, maturity labels, review queue and impact re-runs
+- 3D and 2D visualization
+- an assistant with tools, approvals and an audit log, running either offline or on your own model
+- 18 backend tests

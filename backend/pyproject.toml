@@ -1,0 +1,26 @@
+[project]
+name = "fsl-backend"
+version = "0.1.0"
+description = "Future Silicon Lab — local thermal research workbench backend"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.166.0",
+    "httpx>=0.29.0",
+    "keyring>=25.7.0",
+    "numpy>=2.5.5",
+    "pyamg>=5.4.1",
+    "pydantic>=2.14.4",
+    "scipy>=1.18.1",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

@@ -1,0 +1,548 @@
+"""AI engineering collaborator.
+
+Tools read from the store and never mutate validated data directly: simulation
+runs and material-library changes are returned as proposals that require user
+approval. Two providers sit behind one interface: a deterministic offline
+analyst and any OpenAI-compatible chat-completions endpoint (BYO model).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from urllib.parse import urlparse
+
+import httpx
+
+from .store import Store
+
+KEYRING_SERVICE = "future-silicon-lab"
+KEYRING_USER = "llm_api_key"
+
+DEFAULT_SETTINGS = {
+    "provider": "offline",
+    "base_url": "http://localhost:11434/v1",
+    "model": "llama3.1",
+    "allow_remote": False,
+}
+
+EXPLANATIONS = {
+    "governing_equation": (
+        "Steady heat conduction: −∇·(k∇T) = q‴. k is orthotropic (k_xy in-plane, k_z through-thickness) and may depend on T "
+        "via k(T) = k₃₀₀·(300 K/T)^n, resolved by Picard iteration. q‴ is the volumetric heat from layer background power "
+        "and rectangular sources, spread uniformly over each source's footprint and the layer thickness."
+    ),
+    "discretization": (
+        "Cell-centred finite volumes on a layer-conforming structured grid. Face conductance between cells is the series "
+        "(harmonic) combination G = A / (Δ₁/2k₁ + Δ₂/2k₂), which is exact for 1D layered conduction and second-order "
+        "accurate in general. The sparse SPD system is solved by smoothed-aggregation algebraic multigrid preconditioned CG "
+        "to a relative residual of 1e-10."
+    ),
+    "boundaries": (
+        "Top and bottom faces: convection −k∂T/∂n = h(T − T∞), fixed temperature, or adiabatic. Convection adds a series "
+        "conductance A/(Δ/2k + 1/h). Side walls are adiabatic. 'Thermal resistance' reported is (T_peak − T_ref)/P_total "
+        "where T_ref is the coldest non-adiabatic boundary."
+    ),
+    "verification": (
+        "Five analytical benchmarks run on demand: 1D series stack, symmetric slab with generation, 3D spreading from a hot "
+        "spot vs. a Fourier-series solution (observed order ≈ 1.8), Kirchhoff-transform solution for k(T), and global "
+        "energy conservation. Every run also reports an energy-balance error and a half-resolution mesh convergence check. "
+        "Verification shows the equations are solved correctly; it is not validation against measured hardware."
+    ),
+}
+
+TOOLS = [
+    {
+        "name": "inspect_architecture",
+        "description": "Describe the layer stack of a design or a run snapshot: layers, materials, thicknesses, power, boundaries.",
+        "parameters": {"type": "object", "properties": {"design_id": {"type": "string"}, "run_id": {"type": "string"}}},
+    },
+    {
+        "name": "inspect_hotspot",
+        "description": "Peak temperature, its location, and the layer-by-layer temperature budget through the hotspot column for a completed run.",
+        "parameters": {"type": "object", "properties": {"run_id": {"type": "string"}}, "required": ["run_id"]},
+    },
+    {
+        "name": "compare_experiments",
+        "description": "Compare completed runs side by side (peak, thermal resistance, power, warnings). Give run_ids or an experiment_id.",
+        "parameters": {
+            "type": "object",
+            "properties": {"run_ids": {"type": "array", "items": {"type": "string"}}, "experiment_id": {"type": "string"}},
+        },
+    },
+    {
+        "name": "get_material_properties",
+        "description": "Accepted material record: conductivity nominal/low/high, temperature model, validity range, maturity, provenance.",
+        "parameters": {"type": "object", "properties": {"material_id": {"type": "string"}}, "required": ["material_id"]},
+    },
+    {
+        "name": "list_materials",
+        "description": "List available material ids with nominal conductivity and maturity.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "explain_physics",
+        "description": "Explain the solver physics. topic: governing_equation | discretization | boundaries | verification.",
+        "parameters": {"type": "object", "properties": {"topic": {"type": "string"}}, "required": ["topic"]},
+    },
+    {
+        "name": "run_simulation",
+        "description": (
+            "Propose a what-if simulation: a variant of a design with dotted-path patches, e.g. "
+            "{'layers.tim.material':'tim_indium','boundaries.top.h_W_m2K':40000}. List items are addressed by id. "
+            "The user must approve before it runs."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "design_id": {"type": "string", "description": "Base design (or give run_id to patch a run's snapshot)"},
+                "run_id": {"type": "string"},
+                "patches": {"type": "object"},
+                "label": {"type": "string"},
+                "rationale": {"type": "string"},
+            },
+            "required": ["patches", "label"],
+        },
+    },
+    {
+        "name": "propose_library_update",
+        "description": "Propose a new version of a material record (enters the review queue; never auto-accepted). Include a citation.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "material_id": {"type": "string"},
+                "changes": {"type": "object"},
+                "citation": {"type": "string"},
+            },
+            "required": ["material_id", "changes", "citation"],
+        },
+    },
+    {
+        "name": "search_research",
+        "description": "Search literature for new findings.",
+        "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+    },
+]
+
+SYSTEM_PROMPT = """You are the engineering collaborator inside Future Silicon Lab, a thermal simulation workbench for
+hypothetical 2D/3D chip stacks. Rules:
+- The physics engine is authoritative. Only quote numbers returned by tools; never invent values or precision.
+- Always mention fidelity: results are educational approximations unless stated otherwise, and note material maturity.
+- To test an idea, call run_simulation to PROPOSE a variant; the user approves it. Do not claim results for unrun variants.
+- Material changes go through propose_library_update with a citation; they are reviewed by the user.
+- Be concise and quantitative. Use °C, K, W, K/W."""
+
+
+class Assistant:
+    def __init__(self, store: Store):
+        self.store = store
+
+    # ---------- settings ----------
+    def settings(self) -> dict:
+        s = {**DEFAULT_SETTINGS, **self.store.get_setting("assistant", {})}
+        s["has_api_key"] = bool(self._api_key())
+        return s
+
+    def update_settings(self, s: dict):
+        key = s.pop("api_key", None)
+        clean = {k: s[k] for k in DEFAULT_SETTINGS if k in s}
+        self.store.set_setting("assistant", {**DEFAULT_SETTINGS, **self.store.get_setting("assistant", {}), **clean})
+        if key is not None:
+            import keyring
+
+            if key:
+                keyring.set_password(KEYRING_SERVICE, KEYRING_USER, key)
+            else:
+                try:
+                    keyring.delete_password(KEYRING_SERVICE, KEYRING_USER)
+                except Exception:  # noqa: BLE001
+                    pass
+        return self.settings()
+
+    @staticmethod
+    def _api_key() -> str | None:
+        try:
+            import keyring
+
+            return keyring.get_password(KEYRING_SERVICE, KEYRING_USER)
+        except Exception:  # noqa: BLE001
+            return None
+
+    # ---------- tools ----------
+    def call_tool(self, name: str, args: dict, provider: str) -> dict:
+        fn = getattr(self, f"t_{name}", None)
+        if not fn:
+            out = {"error": f"unknown tool {name}"}
+        else:
+            try:
+                out = fn(**args)
+            except Exception as e:  # noqa: BLE001
+                out = {"error": f"{type(e).__name__}: {e}"}
+        self.store.audit(provider, name, args, json.dumps(out)[:2000])
+        return out
+
+    def _design_data(self, design_id=None, run_id=None) -> dict:
+        if run_id:
+            run = self.store.get_run(run_id)
+            if not run:
+                raise KeyError(f"run {run_id} not found")
+            return run["design_snapshot"]
+        d = self.store.get_design(design_id or "")
+        if not d:
+            raise KeyError(f"design {design_id} not found")
+        return d["data"]
+
+    def t_inspect_architecture(self, design_id=None, run_id=None):
+        d = self._design_data(design_id, run_id)
+        return {
+            "name": d["name"],
+            "footprint_mm": [d["footprint"]["x_mm"], d["footprint"]["y_mm"]],
+            "geometry_class": d.get("geometry_class"),
+            "layers_bottom_to_top": [
+                {
+                    "id": l["id"],
+                    "name": l["name"],
+                    "kind": l.get("kind"),
+                    "thickness_um": l["thickness_um"],
+                    "material": l["material"],
+                    "power_W": l.get("background_power_W", 0) + sum(s["power_W"] for s in l.get("sources", [])),
+                    "sources": len(l.get("sources", [])),
+                    "regions": len(l.get("regions", [])),
+                }
+                for l in d["layers"]
+            ],
+            "boundaries": d["boundaries"],
+        }
+
+    def _run_result(self, run_id):
+        run = self.store.get_run(run_id)
+        if not run:
+            raise KeyError(f"run {run_id} not found")
+        if run["status"] != "succeeded":
+            raise RuntimeError(f"run {run_id} is {run['status']}")
+        return run
+
+    def t_inspect_hotspot(self, run_id):
+        run = self._run_result(run_id)
+        r = run["result"]
+        hc = r["hotspot_column"]
+        budget = sorted(
+            [{"layer_id": l["layer_id"], "name": l["name"], "material": l["material"], "dT_K": round(l["dT_K"], 3)} for l in hc["layers"]],
+            key=lambda x: -abs(x["dT_K"]),
+        )
+        return {
+            "peak_C": round(r["summary"]["peak_C"], 2),
+            "location": r["summary"]["peak_location"],
+            "R_th_peak_K_W": r["summary"]["R_th_peak_K_W"],
+            "total_power_W": r["summary"]["total_power_W"],
+            "heat_out_top_W": round(r["summary"]["heat_out_top_W"], 2),
+            "heat_out_bottom_W": round(r["summary"]["heat_out_bottom_W"], 2),
+            "top_film_dT_K": round(hc["top_film_dT_K"], 3),
+            "bottom_film_dT_K": round(hc["bottom_film_dT_K"], 3),
+            "column_budget_largest_first": budget[:10],
+            "sign_convention": "dT_K = T(bottom face) − T(top face); positive means heat flows upward through the layer",
+            "warnings": r["warnings"],
+            "uncertainty": r.get("uncertainty"),
+            "convergence": r.get("convergence"),
+            "fidelity": r["fidelity"],
+        }
+
+    def t_compare_experiments(self, run_ids=None, experiment_id=None):
+        if experiment_id:
+            runs = [x for x in self.store.list_runs(experiment_id=experiment_id) if x["status"] == "succeeded"]
+            runs.reverse()
+        else:
+            runs = [self.store.get_run(i, full=False) for i in (run_ids or [])]
+            runs = [x for x in runs if x]
+        rows = []
+        for x in runs:
+            full = self.store.get_run(x["id"])
+            if full["status"] != "succeeded":
+                continue
+            s = full["result"]["summary"]
+            rows.append(
+                {
+                    "run_id": x["id"],
+                    "label": full["label"] or full["design_snapshot"]["name"],
+                    "peak_C": round(s["peak_C"], 2),
+                    "R_th_peak_K_W": round(s["R_th_peak_K_W"], 4) if s["R_th_peak_K_W"] is not None else None,
+                    "total_power_W": s["total_power_W"],
+                    "peak_layer": s["peak_location"]["layer_name"],
+                    "envelope_C": [round(full["result"]["uncertainty"]["peak_C_high_k"], 1), round(full["result"]["uncertainty"]["peak_C_low_k"], 1)]
+                    if full["result"].get("uncertainty")
+                    else None,
+                    "warnings": len(full["result"]["warnings"]),
+                }
+            )
+        return {"runs": rows}
+
+    def t_get_material_properties(self, material_id):
+        m = self.store.latest_materials().get(material_id)
+        if not m:
+            raise KeyError(f"material '{material_id}' not found")
+        return m
+
+    def t_list_materials(self):
+        return {
+            "materials": [
+                {"id": m["id"], "name": m["name"], "k_z_nominal": m["k_z_W_mK"]["nominal"], "maturity": m["maturity"]}
+                for m in self.store.latest_materials().values()
+            ]
+        }
+
+    def t_explain_physics(self, topic):
+        return {"topic": topic, "text": EXPLANATIONS.get(topic, " ".join(EXPLANATIONS.values()))}
+
+    def t_run_simulation(self, patches, label, design_id=None, run_id=None, rationale=""):
+        from .schema import Design
+        from .templates import apply_patches
+
+        base = self._design_data(design_id, run_id)
+        Design.model_validate(apply_patches(base, patches))
+        return {
+            "proposal": {"type": "run_variant", "design_id": design_id, "run_id": run_id, "patches": patches, "label": label, "rationale": rationale},
+            "status": "awaiting user approval",
+        }
+
+    def t_propose_library_update(self, material_id, changes, citation):
+        cur = self.store.latest_materials().get(material_id)
+        if not cur:
+            raise KeyError(f"material '{material_id}' not found")
+        allowed = {"k_xy_W_mK", "k_z_W_mK", "temperature_model", "valid_T_C", "maturity", "density_kg_m3", "cp_J_kgK"}
+        bad = set(changes) - allowed
+        if bad:
+            raise ValueError(f"fields not editable: {sorted(bad)}")
+        data = {k: v for k, v in cur.items() if k not in ("version", "status", "note", "author", "created_at")}
+        data.update(changes)
+        data["provenance"] = [*cur.get("provenance", []), {"source": citation, "note": "proposed by assistant"}]
+        rec = self.store.add_material_version(data, f"assistant proposal: {citation}", "assistant", status="proposed")
+        return {"proposed": {"id": rec["id"], "version": rec["version"]}, "status": "in review queue"}
+
+    def t_search_research(self, query):
+        return {"error": "Research intelligence (literature monitoring) is a Phase 3 capability and is not available yet.", "query": query}
+
+    # ---------- chat ----------
+    def chat(self, messages: list[dict], context: dict) -> dict:
+        s = self.settings()
+        if s["provider"] == "openai_compatible":
+            host = urlparse(s["base_url"]).hostname or ""
+            if host not in ("localhost", "127.0.0.1", "::1") and not s["allow_remote"]:
+                return {
+                    "reply": "Remote inference is disabled. Enable 'Allow sending design data to a remote model' in Assistant settings, "
+                    "or point the base URL at a local server (e.g. Ollama).",
+                    "tool_calls": [],
+                    "proposals": [],
+                    "provider": "blocked",
+                }
+            try:
+                return self._chat_llm(messages, context, s)
+            except Exception as e:  # noqa: BLE001
+                out = self._chat_offline(messages, context)
+                out["reply"] = f"_Model call failed ({type(e).__name__}: {e}); answered with the offline analyst._\n\n" + out["reply"]
+                return out
+        return self._chat_offline(messages, context)
+
+    def _chat_llm(self, messages, context, s) -> dict:
+        headers = {"Content-Type": "application/json"}
+        key = self._api_key()
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+        ctx = f"Current design_id: {context.get('design_id')}. Current run_id: {context.get('run_id')}. Current experiment_id: {context.get('experiment_id')}."
+        convo = [{"role": "system", "content": SYSTEM_PROMPT + "\n" + ctx}] + [
+            {"role": m["role"], "content": m["content"]} for m in messages if m["role"] in ("user", "assistant")
+        ]
+        tools = [{"type": "function", "function": t} for t in TOOLS]
+        calls, proposals = [], []
+        url = s["base_url"].rstrip("/") + "/chat/completions"
+        with httpx.Client(timeout=120) as client:
+            for _ in range(6):
+                resp = client.post(url, headers=headers, json={"model": s["model"], "messages": convo, "tools": tools, "temperature": 0.2})
+                resp.raise_for_status()
+                msg = resp.json()["choices"][0]["message"]
+                tcs = msg.get("tool_calls") or []
+                if not tcs:
+                    return {"reply": msg.get("content") or "", "tool_calls": calls, "proposals": proposals, "provider": s["model"]}
+                convo.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": tcs})
+                for tc in tcs:
+                    name = tc["function"]["name"]
+                    try:
+                        args = json.loads(tc["function"].get("arguments") or "{}")
+                    except json.JSONDecodeError:
+                        args = {}
+                    out = self.call_tool(name, args, s["model"])
+                    calls.append({"tool": name, "args": args})
+                    if "proposal" in out:
+                        proposals.append(out["proposal"])
+                    convo.append({"role": "tool", "tool_call_id": tc["id"], "content": json.dumps(out)[:12000]})
+        return {"reply": "Stopped after 6 tool rounds.", "tool_calls": calls, "proposals": proposals, "provider": s["model"]}
+
+    # ---------- offline analyst ----------
+    def _chat_offline(self, messages, context) -> dict:
+        q = (messages[-1]["content"] if messages else "").lower()
+        run_id, design_id, exp_id = context.get("run_id"), context.get("design_id"), context.get("experiment_id")
+        calls: list[dict] = []
+        proposals: list[dict] = []
+
+        def tool(name, **args):
+            calls.append({"tool": name, "args": args})
+            return self.call_tool(name, args, "offline")
+
+        mats = self.store.latest_materials()
+        mentioned = [m for m in mats if re.search(rf"\b{re.escape(m)}\b", q) or mats[m]["name"].lower().split(" (")[0] in q]
+
+        if re.search(r"equation|discreti|method|solver work|how do(es)? (you|it) (solve|compute)|boundary condition|verif|benchmark", q):
+            topic = (
+                "verification" if re.search(r"verif|benchmark|trust|valid", q)
+                else "boundaries" if "boundar" in q
+                else "discretization" if re.search(r"discreti|method|solver", q)
+                else "governing_equation"
+            )
+            reply = tool("explain_physics", topic=topic)["text"]
+            return self._out(reply, calls, proposals)
+
+        if mentioned and re.search(r"propert|conductiv|material|provenance|what is|tell me", q):
+            parts = []
+            for mid in mentioned[:3]:
+                m = tool("get_material_properties", material_id=mid)
+                kz, kxy = m["k_z_W_mK"], m["k_xy_W_mK"]
+                aniso = "" if kz == kxy else f", in-plane {kxy['nominal']:g} W/m·K"
+                tm = m.get("temperature_model")
+                parts.append(
+                    f"**{m['name']}** (`{mid}` v{m['version']}, {m['maturity'].replace('_', ' ')}): k = {kz['nominal']:g} W/m·K "
+                    f"(range {kz['low']:g}–{kz['high']:g}){aniso}"
+                    + (f"; k ∝ T^−{tm['exponent']:g}" if tm else "; no temperature model")
+                    + f"; valid {m['valid_T_C'][0]}–{m['valid_T_C'][1]} °C.\n  Source: "
+                    + "; ".join(p["source"] for p in m.get("provenance", []))
+                )
+            return self._out("\n\n".join(parts), calls, proposals)
+
+        if re.search(r"compar|versus|\bvs\b|differ|sweep|trend|scal", q):
+            if exp_id:
+                cmp_ = tool("compare_experiments", experiment_id=exp_id)
+            else:
+                recent = [r["id"] for r in self.store.list_runs(design_id=None, limit=10) if r["status"] == "succeeded"][:4]
+                cmp_ = tool("compare_experiments", run_ids=recent)
+            return self._out(self._narrate_compare(cmp_["runs"]), calls, proposals)
+
+        if not run_id:
+            if design_id:
+                arch = tool("inspect_architecture", design_id=design_id)
+                total = sum(l["power_W"] for l in arch["layers_bottom_to_top"])
+                return self._out(
+                    f"**{arch['name']}** has {len(arch['layers_bottom_to_top'])} layers and {total:g} W total. "
+                    "Run a simulation and I can explain where the heat goes and propose improvements.",
+                    calls,
+                    proposals,
+                )
+            return self._out("Open a design or select a completed run and ask me about its hotspot, materials, or how to improve it.", calls, proposals)
+
+        hs = tool("inspect_hotspot", run_id=run_id)
+        if "error" in hs:
+            return self._out(f"I can't analyse that run yet: {hs['error']}", calls, proposals)
+        reply, props = self._narrate_hotspot(hs, run_id)
+        wants_ideas = re.search(r"improv|reduc|lower|cool|fix|suggest|what if|how (can|do) i|bottleneck|why|help", q)
+        if wants_ideas or not q.strip():
+            run = self.store.get_run(run_id, full=False)
+            did = run["design_id"] if run["design_id"] and self.store.get_design(run["design_id"]) else None
+            base = {"design_id": did} if did else {"run_id": run_id}
+            for p in props:
+                out = tool("run_simulation", **base, patches=p["patches"], label=p["label"], rationale=p["rationale"])
+                if "proposal" in out:
+                    proposals.append(out["proposal"])
+            if proposals:
+                    reply += "\n\n**Proposed what-if runs** (approve to run):\n" + "\n".join(f"- {p['label']}: {p['rationale']}" for p in proposals)
+        return self._out(reply, calls, proposals)
+
+    @staticmethod
+    def _out(reply, calls, proposals):
+        return {"reply": reply, "tool_calls": calls, "proposals": proposals, "provider": "offline analyst"}
+
+    def _narrate_hotspot(self, hs: dict, run_id: str) -> tuple[str, list[dict]]:
+        run = self.store.get_run(run_id)
+        design = run["design_snapshot"]
+        layers = {l["id"]: l for l in design["layers"]}
+        loc = hs["location"]
+        rise = hs["peak_C"] - run["result"]["summary"]["reference_T_C"]
+        lines = [
+            f"Peak **{hs['peak_C']:.1f} °C** in *{loc['layer_name']}* at ({loc['x_mm']:.2f}, {loc['y_mm']:.2f}) mm — "
+            f"a {rise:.1f} K rise for {hs['total_power_W']:g} W (R_th ≈ {hs['R_th_peak_K_W']:.3f} K/W). "
+            f"{hs['heat_out_top_W']:.1f} W leaves through the top, {hs['heat_out_bottom_W']:.1f} W through the bottom."
+        ]
+        upward = [b for b in hs["column_budget_largest_first"] if b["dT_K"] > 0]
+        budget = upward + ([{"layer_id": "_film", "name": "top convection film", "material": "", "dT_K": hs["top_film_dT_K"]}] if hs["top_film_dT_K"] > 0 else [])
+        budget.sort(key=lambda b: -b["dT_K"])
+        if budget:
+            lines.append("\nTemperature budget along the hotspot column toward the main heat sink:")
+            for b in budget[:5]:
+                mat = f" ({b['material']})" if b["material"] else ""
+                lines.append(f"- {b['name']}{mat}: {b['dT_K']:.1f} K ({b['dT_K'] / rise * 100:.0f}% of rise)")
+        if hs.get("uncertainty"):
+            u = hs["uncertainty"]
+            lines.append(f"\nMaterial-range envelope: {u['peak_C_high_k']:.1f}–{u['peak_C_low_k']:.1f} °C — treat the nominal value accordingly.")
+        if hs.get("convergence") and not hs["convergence"]["ok"]:
+            lines.append(f"\n⚠ Mesh not converged ({hs['convergence']['rel_change'] * 100:.1f}% change) — refine before trusting the peak.")
+        if hs["warnings"]:
+            lines.append(f"\n{len(hs['warnings'])} warning(s) on this run — see the Results panel.")
+        lines.append(f"\n_Fidelity: {hs['fidelity'].replace('_', ' ')}._")
+
+        props: list[dict] = []
+        for b in budget[:3]:
+            lid = b["layer_id"]
+            if lid == "_film":
+                h = design["boundaries"]["top"].get("h_W_m2K", 0)
+                props.append({"label": f"Top cooling h {h:g} → {h * 2:g} W/m²K", "patches": {"boundaries.top.h_W_m2K": h * 2},
+                              "rationale": f"The convection film carries {b['dT_K']:.1f} K; doubling h approximates a stronger cold plate."})
+                if design["boundaries"]["bottom"]["type"] != "convection" or design["boundaries"]["bottom"].get("h_W_m2K", 0) < 5000:
+                    props.append({"label": "Add bottom-side cooling (h=15000)", "patches": {"boundaries.bottom": {"type": "convection", "h_W_m2K": 15000, "T_C": 30}},
+                                  "rationale": "Opens a second heat path through the substrate (dual-sided cooling concept)."})
+                continue
+            layer = layers.get(lid)
+            if not layer:
+                continue
+            kind = layer.get("kind")
+            if kind == "tim" and layer["material"] != "tim_indium":
+                props.append({"label": f"{layer['name']}: indium solder TIM", "patches": {f"layers.{lid}.material": "tim_indium"},
+                              "rationale": f"TIM carries {b['dT_K']:.1f} K; indium (~82 W/m·K) vs. {layer['material']}."})
+            elif kind == "tim":
+                props.append({"label": f"{layer['name']}: half thickness", "patches": {f"layers.{lid}.thickness_um": layer["thickness_um"] / 2},
+                              "rationale": "Thinner bond line reduces the TIM drop proportionally (assembly feasibility not modeled)."})
+            elif kind == "heat_spreader" and layer["material"] != "diamond_cvd":
+                props.append({"label": f"{layer['name']}: CVD diamond", "patches": {f"layers.{lid}.material": "diamond_cvd"},
+                              "rationale": "Higher lateral conductivity spreads the hotspot before the convection film."})
+            elif kind == "bond_interface":
+                bonds = [l["id"] for l in design["layers"] if l.get("kind") == "bond_interface" and l["material"] == layer["material"] and l["id"] != "bumps"]
+                if layer["material"] != "hybrid_bond_eff":
+                    props.append({"label": "All die bonds → hybrid bond", "patches": {f"layers.{i}.material": "hybrid_bond_eff" for i in bonds},
+                                  "rationale": f"{layer['name']} carries {b['dT_K']:.1f} K."})
+            elif kind == "beol":
+                lines.append(f"\nNote: {layer['name']} (BEOL effective medium, k_z≈2 W/m·K) is a large drop; it is set by interconnect "
+                             "density, so mitigation is design-level — stagger hotspots between tiers or reduce hotspot power density.")
+            elif kind in ("logic_die", "sram", "dram", "hbm"):
+                props.append({"label": f"{layer['name']}: thickness ×2", "patches": {f"layers.{lid}.thickness_um": layer["thickness_um"] * 2},
+                              "rationale": "A thicker die spreads heat laterally but adds vertical resistance — worth testing."})
+        seen, uniq = set(), []
+        for p in props:
+            if p["label"] not in seen:
+                seen.add(p["label"])
+                uniq.append(p)
+        return "\n".join(lines), uniq[:3]
+
+    @staticmethod
+    def _narrate_compare(rows: list[dict]) -> str:
+        if len(rows) < 2:
+            return "I need at least two completed runs to compare. Run an experiment (Experiments tab) or select runs in the Notebook."
+        lines = ["| Variant | Peak °C | R_th K/W | Power W | Envelope °C |", "|---|---|---|---|---|"]
+        for r in rows:
+            env = f"{r['envelope_C'][0]}–{r['envelope_C'][1]}" if r["envelope_C"] else "—"
+            lines.append(f"| {r['label']} | {r['peak_C']} | {r['R_th_peak_K_W']} | {r['total_power_W']:g} | {env} |")
+        best = min(rows, key=lambda r: r["peak_C"])
+        worst = max(rows, key=lambda r: r["peak_C"])
+        lines.append(f"\nCoolest: **{best['label']}** ({best['peak_C']} °C). Hottest: **{worst['label']}** ({worst['peak_C']} °C), "
+                     f"a {worst['peak_C'] - best['peak_C']:.1f} K spread.")
+        over = [r["label"] for r in rows if r["peak_C"] > 105]
+        if over:
+            lines.append(f"Above a 105 °C junction limit: {', '.join(over)}.")
+        rth = [r["R_th_peak_K_W"] for r in rows if r["R_th_peak_K_W"]]
+        if rth and max(rth) / min(rth) < 1.1 and len({r["total_power_W"] for r in rows}) > 1:
+            lines.append("Thermal resistance is nearly constant, so the temperature trend is driven by total power rather than the stack becoming harder to cool.")
+        return "\n".join(lines)
