@@ -6,6 +6,7 @@ import { Markdown } from './Markdown'
 type Msg = { role: 'user' | 'assistant'; content: string; meta?: ChatReply }
 
 export type ScreenContext = {
+  [k: string]: unknown
   tab: string
   design_id: string | null
   run_id: string | null
@@ -40,6 +41,11 @@ export function AssistantDrawer({ open, onOpenChange, context, contextLabel, sug
   const [apiKey, setApiKey] = useState('')
   const [scanning, setScanning] = useState(false)
   const [approved, setApproved] = useState<Set<string>>(new Set())
+  const [level, setLevelState] = useState<'beginner' | 'engineer'>(() => (localStorage.getItem('fsl.level') as 'beginner' | 'engineer') || 'beginner')
+  const setLevel = (l: 'beginner' | 'engineer') => {
+    setLevelState(l)
+    localStorage.setItem('fsl.level', l)
+  }
   const end = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -82,7 +88,7 @@ export function AssistantDrawer({ open, onOpenChange, context, contextLabel, sug
     try {
       const r = await api.chat(
         next.map((m) => ({ role: m.role, content: m.content })),
-        context,
+        { ...context, level },
       )
       setMsgs([...next, { role: 'assistant', content: r.reply, meta: r }])
     } catch (e) {
@@ -131,6 +137,13 @@ export function AssistantDrawer({ open, onOpenChange, context, contextLabel, sug
     await scan()
     setPicker(false)
   }
+  const vendor = (id?: string) => (id === 'claude_code' ? 'Anthropic' : id === 'codex' ? 'OpenAI' : 'this endpoint')
+  const pendingConsent = !!settings && CLOUD.has(settings.provider) && !settings.allow_remote
+  const grant = async (allow: boolean) => {
+    if (!settings) return
+    await api.saveAssistantSettings(allow ? { provider: settings.provider, model: settings.model, allow_remote: true } : { provider: 'offline', model: 'default', allow_remote: false })
+    await scan()
+  }
   const needsConsent = draft && (CLOUD.has(draft.provider) || draft.provider === 'openai_compatible')
 
   return (
@@ -142,7 +155,7 @@ export function AssistantDrawer({ open, onOpenChange, context, contextLabel, sug
       <aside className={`drawer ${open ? 'open' : ''}`} aria-hidden={!open}>
         <div className="drawer-head">
           <div>
-            <div className="drawer-title">✦ Lab assistant</div>
+            <div className="drawer-title">✦ {context.mode === 'learn' ? 'Tutor' : 'Lab assistant'}</div>
             <button className="provider-pill" onClick={() => setPicker(!picker)} title="Choose model">
               {providerLabel} ▾
             </button>
@@ -213,6 +226,35 @@ export function AssistantDrawer({ open, onOpenChange, context, contextLabel, sug
             </div>
           </div>
         )}
+
+        {pendingConsent && (
+          <div className="consent-banner">
+            <div>
+              <b>One-time check:</b> {current?.name ?? 'This model'} runs in the cloud. Your questions and the design you’re looking at (layers, powers, results) will be
+              sent to {vendor(settings?.provider)} through your existing login. Nothing else on this machine is shared.
+            </div>
+            <div className="actions">
+              <button className="mini ghost" onClick={() => grant(false)}>
+                Use offline analyst instead
+              </button>
+              <button className="primary mini" onClick={() => grant(true)}>
+                Allow
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="level-row">
+          <span className="muted small">Explain like I’m</span>
+          <div className="seg small">
+            <button className={level === 'beginner' ? 'on' : ''} onClick={() => setLevel('beginner')} title="Plain language and software analogies">
+              new to hardware
+            </button>
+            <button className={level === 'engineer' ? 'on' : ''} onClick={() => setLevel('engineer')} title="Full technical detail">
+              an engineer
+            </button>
+          </div>
+        </div>
 
         <div className="context-chip" title="The assistant sees what you are looking at">
           <span className="muted">Looking at</span> {contextLabel.filter(Boolean).join(' › ') || 'nothing yet'}

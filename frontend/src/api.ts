@@ -296,9 +296,11 @@ export const api = {
   assistantSettings: () => req<AssistantSettings>('GET', '/api/assistant/settings'),
   providers: (refresh = false) => req<{ providers: ProviderInfo[]; settings: AssistantSettings }>('GET', `/api/assistant/providers?refresh=${refresh}`),
   saveAssistantSettings: (s: Record<string, unknown>) => req<Record<string, unknown>>('PUT', '/api/assistant/settings', s),
-  chat: (messages: { role: string; content: string }[], context: Record<string, string | null | undefined>) =>
+  chat: (messages: { role: string; content: string }[], context: Record<string, unknown>) =>
     req<ChatReply>('POST', '/api/assistant/chat', { messages, context }),
   approve: (proposal: Proposal) => req<RunLight>('POST', '/api/assistant/approve', { proposal }),
   audit: () => req<{ id: number; at: number; provider: string; tool: string; args: unknown; summary: string }[]>('GET', '/api/audit'),
+  learnSimulate: (knobs: Record<string, unknown>) => req<{ run: RunFull; knobs: Record<string, unknown> }>('POST', '/api/learn/simulate', { knobs }),
+  learnToDesign: (knobs: Record<string, unknown>, name: string) => req<DesignRecord>('POST', '/api/learn/to-design', { knobs, name }),
   solvers: () => req<{ id: string; version: string; capabilities: Record<string, string[]> }[]>('GET', '/api/solvers'),
 }

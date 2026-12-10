@@ -33,6 +33,13 @@ def test_providers_endpoint_lists_offline(client):
     assert r["settings"]["provider"] == "offline"
 
 
+def test_default_prefers_claude_code_without_consent(client, monkeypatch):
+    monkeypatch.delenv("FSL_DEFAULT_PROVIDER")
+    monkeypatch.setattr(providers, "detect", _fake_detect)
+    s = client.get("/api/assistant/settings").json()
+    assert s["provider"] == "claude_code" and s["model"] == "sonnet" and s["allow_remote"] is False
+
+
 def test_cloud_cli_requires_consent(client, monkeypatch):
     monkeypatch.setattr(providers, "detect", _fake_detect)
     client.put("/api/assistant/settings", json={"provider": "claude_code", "model": "haiku", "allow_remote": False})
@@ -81,7 +88,7 @@ def test_agent_failure_falls_back_to_offline(client, monkeypatch):
     monkeypatch.setattr(providers, "run_claude", boom)
     client.put("/api/assistant/settings", json={"provider": "claude_code", "model": "haiku", "allow_remote": True})
     out = client.post("/api/assistant/chat", json={"messages": [{"role": "user", "content": "explain the equations"}], "context": {}}).json()
-    assert "not logged in" in out["reply"] and out["provider"] == "offline analyst"
+    assert "couldn't sign in" in out["reply"] and out["fallback_reason"] == "not logged in" and out["provider"] == "offline analyst"
 
 
 def test_ollama_models_parsed(monkeypatch):

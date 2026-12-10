@@ -10,7 +10,24 @@ A local-first, educational workbench for exploring hypothetical 2D and 3D chip s
 
 Requires `uv` and Node 20+. Data is stored in `~/.future-silicon-lab/lab.sqlite`; set `FSL_DATA_DIR` to use a different location.
 
-## What you can do
+## New here? Start in Learn mode
+
+The app opens in **🎓 Learn** mode, a guided course written for software engineers who are curious about hardware. It has eight short lessons, each with a story, a few plain-language controls, a live 3D chip and a challenge that the real simulator checks:
+
+1. **What's actually inside a chip?** Click around the 3D package.
+2. **Where does the heat go?** Heat flow explained as latency through a chain of hops.
+3. **Why stack chips at all?** Hybrid bonding versus solder bumps, measured as energy per bit.
+4. **The catch: heat piles up.** Eight chips sharing one exit.
+5. **Power has to climb the stack.** IR drop and power vias.
+6. **Things bend when they heat up.** Warpage, stress and glass-core boards.
+7. **Can we afford it?** Yield, known-good-die testing and cost.
+8. **Final challenge.** Design a 6-chip stack that passes thermal, power, mechanical, reliability and cost reviews, then open it in the Lab.
+
+The controls (chips, cooler, paste, lid, bonding, power vias, board, process maturity, testing) are translated into a full design and solved with the same physics as the Lab, on a coarser, faster grid. Results are shown as everyday comparisons such as boiling water, human hairs and years of life, plus a "where the heat gets stuck" chart. Underlined terms show a definition on hover, and **📖 Glossary** lists them all. The assistant becomes a **tutor**: it knows the lesson, the challenge and your settings, and can explain things for someone *new to hardware* (software analogies) or *an engineer*. Progress is saved in the browser.
+
+Switch to **🔬 Lab** for the full workbench. Its results now open with an *At a glance* strip, with engineering detail folded away.
+
+## What you can do in the Lab
 
 - **Design** a layer stack in the left panel: dies, BEOL, bonds, TIM, lid, substrate. Each layer has a material, thickness, uniform power, rectangular heat sources and material regions. Cooling boundaries, mesh and solver settings are on the second tab. The design is validated and autosaved as you edit.
 - **See the chip** in a realistic 3D package view:
@@ -40,7 +57,7 @@ Requires `uv` and Node 20+. Data is stored in `~/.future-silicon-lab/lab.sqlite`
 - **Notebook** keeps every run as an immutable snapshot. Select 2–6 runs to compare side by side. *Reproduce* re-runs from the snapshot and verifies the fingerprint; *Re-run w/ latest materials* shows the effect of library updates. Export to JSON or CSV.
 - **Experiments** are one-click sweeps covering the spec's experiments 1–3: stack height (2/4/8/12 layers), heat-spreader material substitution, bond-interface variations and cooling configurations. Each charts peak temperature with an uncertainty envelope, plus any other dimension you pick: droop, energy per bit, warpage, stress, lifetime, yield or cost.
 - **Materials** is a versioned library with nominal/low/high conductivity (anisotropic), temperature models, validity ranges, maturity labels and provenance. Edits create new versions and never overwrite. Agent proposals land in a review queue. An impact view lists the runs that used older versions and offers re-runs.
-- **Assistant** (the ✦ Ask button, on every screen, or ⌘J) opens a side chat that knows what you are looking at: tab, design, run, selected layer, scorecard card and overlay. It explains, compares and *proposes* what-if runs, which you approve before they execute. Click the model pill to choose who answers. The lab detects these on your machine:
+- **Assistant** (the ✦ Ask button, on every screen, or ⌘J) opens a side chat that knows what you are looking at: tab, design, run, selected layer, scorecard card and overlay. It explains, compares and *proposes* what-if runs, which you approve before they execute. Click the model pill to choose who answers. If Claude Code is installed it is the default (Sonnet); the first time you ask, the drawer asks once for consent to send design data to Anthropic, or lets you use the offline analyst instead. If a model can't sign in (for example an expired login), the answer falls back to the built-in analyst and says how to re-authenticate. The lab detects these on your machine:
   - **Claude Code**: your default model, Sonnet, Opus or Haiku
   - **Codex**: models from `codex debug models`
   - **Ollama** and **LM Studio**, if running

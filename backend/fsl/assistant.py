@@ -11,6 +11,7 @@ installed CLI agents (Claude Code, Codex) that reach the same tools through the
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import uuid
@@ -176,6 +177,20 @@ DIMENSION_INTENTS = [
 ]
 
 
+BEGINNER_GUIDE = """
+The user is a SOFTWARE ENGINEER who is new to hardware. Teach like a great senior engineer pairing with them:
+- No unexplained jargon. When a hardware term is unavoidable, define it in a few words the first time.
+- Lean on software analogies where they genuinely fit, e.g. the heat path is a chain of hops each adding latency
+  (thermal resistance ≈ per-hop latency, the biggest hop is the bottleneck); hybrid bonding vs. bumps ≈ in-process calls vs. network calls;
+  stacked dies sharing one power feed ≈ a shared upstream link that saturates; stack yield ≈ availability of serial dependencies (0.99ⁿ);
+  Arrhenius ageing ≈ every ~10 °C hotter roughly halves life.
+- Anchor numbers to everyday things (100 °C = boiling water; 70 µm ≈ a human hair).
+- Keep answers short (under ~180 words unless asked for more) and end with ONE concrete thing to try on screen.
+- If they are in a lesson, help them reason toward the challenge rather than giving the answer outright unless they ask."""
+
+ENGINEER_GUIDE = "\nThe user wants engineer-level detail: be precise and quantitative; jargon is fine."
+
+
 class Assistant:
     def __init__(self, store: Store, api_base: str = "http://127.0.0.1:8765"):
         self.store = store
@@ -185,7 +200,13 @@ class Assistant:
 
     # ---------- settings ----------
     def settings(self) -> dict:
-        s = {**DEFAULT_SETTINGS, **self.store.get_setting("assistant", {})}
+        saved = self.store.get_setting("assistant", None)
+        if saved is None and os.environ.get("FSL_DEFAULT_PROVIDER") == "offline":
+            saved = {}
+        if saved is None:
+            claude = next((p for p in prov.detect() if p["id"] == "claude_code"), None)
+            saved = {"provider": "claude_code", "model": "sonnet", "allow_remote": False} if claude and claude.get("available") else {}
+        s = {**DEFAULT_SETTINGS, **saved}
         s["has_api_key"] = bool(self._api_key())
         return s
 
@@ -194,7 +215,8 @@ class Assistant:
         clean = {k: s[k] for k in DEFAULT_SETTINGS if k in s}
         if "provider" in clean and clean["provider"] not in PROVIDER_IDS:
             raise ValueError(f"unknown provider {clean['provider']}")
-        self.store.set_setting("assistant", {**DEFAULT_SETTINGS, **self.store.get_setting("assistant", {}), **clean})
+        current = {k: v for k, v in self.settings().items() if k in DEFAULT_SETTINGS}
+        self.store.set_setting("assistant", {**current, **clean})
         if key is not None:
             import keyring
 
@@ -472,12 +494,28 @@ class Assistant:
 
     def _fallback(self, messages, context, e: Exception) -> dict:
         out = self._chat_offline(messages, context)
-        out["reply"] = f"_Model call failed ({type(e).__name__}: {e}); answered with the offline analyst._\n\n" + out["reply"]
+        msg = str(e)
+        low = msg.lower()
+        if any(k in low for k in ("expired", "authenticate", "401", "403", "not logged in", "login")):
+            why = (
+                "the AI model couldn't sign in: its login looks expired. Re-authenticate in a terminal "
+                "(`claude` → `/login`, or `aws sso login` if Claude Code uses Bedrock; `codex login` for Codex) and ask again"
+            )
+        elif isinstance(e, TimeoutError) or "timed out" in low or "timeout" in low:
+            why = "the AI model took too long to answer"
+        else:
+            why = f"the AI model call failed ({type(e).__name__}: {msg[:200]})"
+        out["reply"] = f"⚠ **Answered by the built-in analyst instead**, because {why}.\n\n" + out["reply"]
+        out["fallback_reason"] = msg[:500]
         return out
 
     @staticmethod
+    def _system(context: dict) -> str:
+        return SYSTEM_PROMPT + (ENGINEER_GUIDE if context.get("level") == "engineer" else BEGINNER_GUIDE)
+
+    @staticmethod
     def _context_line(context: dict) -> str:
-        keys = ("tab", "design_id", "run_id", "experiment_id", "layer_id", "dimension", "overlay")
+        keys = ("mode", "lesson", "challenge", "knobs", "tab", "design_id", "run_id", "experiment_id", "layer_id", "dimension", "overlay", "level")
         return "Screen context: " + json.dumps({k: context.get(k) for k in keys if context.get(k)})
 
     def _chat_cli(self, messages, context, s) -> dict:
@@ -498,7 +536,7 @@ class Assistant:
         sid = self.open_session(context, label)
         try:
             runner = prov.run_claude if provider == "claude_code" else prov.run_codex
-            reply = runner(info["binary"], s["model"], SYSTEM_PROMPT, prompt, self.api_base, sid)
+            reply = runner(info["binary"], s["model"], self._system(context), prompt, self.api_base, sid)
         finally:
             sess = self.close_session(sid)
         return {"reply": reply, "tool_calls": sess["calls"], "proposals": sess["proposals"], "provider": label}
@@ -509,7 +547,7 @@ class Assistant:
         if key:
             headers["Authorization"] = f"Bearer {key}"
         ctx = self._context_line(context)
-        convo = [{"role": "system", "content": SYSTEM_PROMPT + "\n" + ctx}] + [
+        convo = [{"role": "system", "content": self._system(context) + "\n" + ctx}] + [
             {"role": m["role"], "content": m["content"]} for m in messages if m["role"] in ("user", "assistant")
         ]
         tools = [{"type": "function", "function": t} for t in TOOLS]

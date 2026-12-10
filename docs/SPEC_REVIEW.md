@@ -117,3 +117,13 @@ Feedback was that Phase 1 was too heat-only and too abstract. The changes, pulle
 - **Local agent providers.** Claude Code and Codex are detected and driven headless through an MCP bridge, alongside Ollama, LM Studio and custom OpenAI-compatible endpoints. The assistant is now a global drawer that is aware of the current screen. OpenWorker remains out of scope for the reasons above.
 
 Revised sizing: these additions bring part of Phase 2 (multiphysics screening) forward. Making the non-thermal models production-grade still needs coupled FE mechanics, a PDN grid solver with transient noise, and calibrated reliability data, about 3–5 engineer-months on top of the earlier estimate.
+
+## Update: a beginner on-ramp
+
+Feedback was that the Lab was too complex for a newcomer. The spec targets "end users" but assumes they can read a layer table and a temperature budget. The fix keeps the Lab intact and adds a guided path in front of it.
+
+- **Learn mode** (`fsl/learn.py`, `/api/learn/*`, `LearnMode.tsx`, `lessons.ts`): eight lessons move from vocabulary through heat, stacking, power, mechanics and cost to a final multi-review challenge. Eleven plain-language controls map to a full `DesignInput`. Runs are ephemeral, cached by input hash, and use a 24×24 mesh with the convergence and uncertainty solves skipped, so they return in about a second. They still get real run ids, so the tutor's tools and what-if proposals work on them. Each challenge was calibrated against the solver; `tests/test_learn.py` checks that the final challenge is solvable and that every control moves its metric in the taught direction.
+- **Plain-language results:** gauges with everyday comparisons and a heat-path chart replace raw tables in Learn mode, and lead the Lab's results.
+- **Glossary:** 27 terms written for software engineers, with hover definitions in lessons and tutor replies.
+- **Tutor:** the system prompt switches between a beginner guide (software analogies, short, one thing to try, nudges toward the challenge) and the engineer guide.
+- **Default model:** Claude Code (Sonnet) when detected, with one-time inline consent for cloud providers.

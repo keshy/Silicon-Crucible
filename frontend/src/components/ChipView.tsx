@@ -9,6 +9,7 @@ import { colorCss, colorFor, dimension, legendStops, OVERLAYS, overlayGrid, over
 import { displayThickness, fmt } from '../util'
 
 type Props = {
+  paused?: boolean
   design: DesignData
   result: RunResult | null
   overlay: Overlay
@@ -258,7 +259,7 @@ function LayerBody({ layer, y, h, selected, ctx, hasDieNeighbor }: { layer: Laye
   )
 }
 
-export function ChipView({ design, result, overlay, range, selectedLayerId, onSelectLayer, materials, onAsk }: Props) {
+export function ChipView({ paused, design, result, overlay, range, selectedLayerId, onSelectLayer, materials, onAsk }: Props) {
   const [hover, setHover] = useState<string | null>(null)
   const [explode, setExplode] = useState(0.45)
   const [cut, setCut] = useState(0)
@@ -328,6 +329,7 @@ export function ChipView({ design, result, overlay, range, selectedLayerId, onSe
     <div className="viewport">
       <Canvas
         shadows
+        frameloop={paused ? 'never' : 'always'}
         camera={{ position: [fx * 0.5 + diag * 0.95, totalH * 0.6 + diag * 0.62, diag * 0.85], fov: 34 }}
         dpr={[1, 2]}
         onCreated={({ gl }) => {
@@ -451,6 +453,11 @@ function LearnCard({ layer, result, materials, onClose, onAsk }: { layer: Layer;
       <p className="learn-why">
         <b>Why it matters:</b> {info.why}
       </p>
+      {info.analogy && (
+        <p className="learn-analogy">
+          <b>Software analogy:</b> {info.analogy}
+        </p>
+      )}
       <div className="learn-facts">
         {facts.map(([k, v]) => (
           <div key={k}>

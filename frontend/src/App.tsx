@@ -4,6 +4,9 @@ import { api } from './api'
 import { AssistantDrawer, type ScreenContext } from './components/AssistantDrawer'
 import { ChipView, ColorLegend } from './components/ChipView'
 import { Experiments } from './components/Experiments'
+import { GlossaryModal } from './components/Glossary'
+import { LearnMode, type LearnContext } from './components/LearnMode'
+import type { Knobs } from './lessons'
 import { LayerMap } from './components/LayerMap'
 import { MaterialsPanel } from './components/MaterialsPanel'
 import { Notebook } from './components/Notebook'
@@ -31,6 +34,13 @@ export default function App() {
   const [showResult, setShowResult] = useState(true)
   const [overlay, setOverlay] = useState<Overlay>('material')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [mode, setModeState] = useState<'learn' | 'lab'>(() => (localStorage.getItem('fsl.mode') as 'learn' | 'lab') || 'learn')
+  const setMode = (m: 'learn' | 'lab') => {
+    setModeState(m)
+    localStorage.setItem('fsl.mode', m)
+  }
+  const [learnCtx, setLearnCtx] = useState<LearnContext | null>(null)
+  const [glossary, setGlossary] = useState(false)
   const [focusedDimension, setFocusedDimension] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('results')
   const [question, setQuestion] = useState('')
@@ -188,7 +198,8 @@ export default function App() {
   }, [])
 
   const succeededRun = activeRun?.status === 'succeeded' ? activeRun : null
-  const screen: ScreenContext = {
+  const labScreen: ScreenContext = {
+    mode: 'lab',
     tab,
     design_id: designId,
     run_id: showResult ? (succeededRun?.id ?? null) : null,
@@ -198,28 +209,56 @@ export default function App() {
     overlay: effOverlay,
   }
   const dimName = succeededRun?.result?.dimensions?.find((d) => d.id === focusedDimension)?.name
-  const contextLabel = [
+  const labLabel = [
     tab[0].toUpperCase() + tab.slice(1),
     design?.name ?? '',
-    screen.run_id ? `run “${succeededRun?.label || 'latest'}”` : 'no run yet',
+    labScreen.run_id ? `run “${succeededRun?.label || 'latest'}”` : 'no run yet',
     selLayer ? `layer “${selLayer.name}”` : '',
-    screen.dimension && dimName ? dimName : '',
+    labScreen.dimension && dimName ? dimName : '',
     effOverlay !== 'material' ? `${OVERLAYS.find((o) => o.id === effOverlay)!.label} view` : '',
   ]
-  const suggestions = [
-    ...(screen.dimension && dimName ? [`Explain the ${dimName.toLowerCase()} result in plain terms`] : []),
+  const labSuggestions = [
+    ...(labScreen.dimension && dimName ? [`Explain the ${dimName.toLowerCase()} result in plain terms`] : []),
     ...(selLayer ? [`What does the “${selLayer.name}” layer do?`] : []),
-    ...(screen.run_id ? ['What limits this design most, and what should I try?', 'Why is it hot, and how can I improve it?'] : ['What am I looking at?']),
+    ...(labScreen.run_id ? ['What limits this design most, and what should I try?', 'Why is it hot, and how can I improve it?'] : ['What am I looking at?']),
     ...(tab === 'experiments' && experimentId ? ['Compare the runs in this experiment across all dimensions'] : []),
     'Why would anyone stack chips in 3D?',
   ].slice(0, 5)
+  const learning = mode === 'learn'
+  const screen: ScreenContext = learning && learnCtx
+    ? { tab: 'learn', mode: 'learn', lesson: learnCtx.lesson, challenge: learnCtx.challenge, knobs: learnCtx.knobs, design_id: null, run_id: learnCtx.run_id, experiment_id: null, layer_id: learnCtx.layer_id, dimension: null, overlay: learnCtx.overlay }
+    : labScreen
+  const contextLabel = learning && learnCtx ? learnCtx.label : labLabel
+  const suggestions = learning && learnCtx ? learnCtx.suggestions.slice(0, 5) : labSuggestions
+
+  const graduate = async (knobs: Knobs) => {
+    const d = await api.learnToDesign(knobs, 'My first 3D chip')
+    await refreshDesigns()
+    setMode('lab')
+    await loadDesign(d.id)
+    const r = await api.startRun({ design_id: d.id, label: 'from Learn mode', options: { uncertainty: true } })
+    trackRun(r.id)
+  }
 
   return (
     <div className="app">
       <header>
         <div className="brand">
-          <span className="logo">◆</span> Future Silicon Lab <span className="ver">3D chip explorer</span>
+          <span className="logo">◆</span> Future Silicon Lab
         </div>
+        <div className="mode-toggle" role="tablist">
+          <button className={learning ? 'on' : ''} onClick={() => setMode('learn')} title="Guided lessons">
+            🎓 Learn
+          </button>
+          <button className={!learning ? 'on' : ''} onClick={() => setMode('lab')} title="Full workbench">
+            🔬 Lab
+          </button>
+        </div>
+        <button className="mini ghost" onClick={() => setGlossary(true)} title="Hardware terms explained">
+          📖 Glossary
+        </button>
+        {!learning && (
+        <>
         <select value={designId ?? ''} onChange={(e) => loadDesign(e.target.value)}>
           {designs.map((d) => (
             <option key={d.id} value={d.id}>
@@ -249,13 +288,17 @@ export default function App() {
         <button className="primary run-btn" disabled={!!liveRun || !design} onClick={runSimulation}>
           {liveRun ? 'Running…' : '▶ Run simulation'}
         </button>
+        </>
+        )}
+        {learning && <div className="spacer" />}
       </header>
       {error && (
         <div className="global-error" onClick={() => setError(null)}>
           {error}
         </div>
       )}
-      <main>
+      <LearnMode active={learning} materials={materials} onAsk={ask} onContext={setLearnCtx} onGraduate={graduate} />
+      <main hidden={learning}>
         <aside className="left">
           {design && (
             <StackEditor
@@ -299,6 +342,7 @@ export default function App() {
           </div>
           {viewDesign && (
             <ChipView
+              paused={learning}
               design={viewDesign}
               result={result}
               overlay={effOverlay}
@@ -368,6 +412,7 @@ export default function App() {
           </div>
         </aside>
       </main>
+      {glossary && <GlossaryModal onClose={() => setGlossary(false)} />}
       <AssistantDrawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}

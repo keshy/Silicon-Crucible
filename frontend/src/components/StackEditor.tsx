@@ -245,7 +245,8 @@ export function StackEditor({ design, onChange, materials, selectedLayerId, onSe
           <BoundaryEditor label="Top" b={design.boundaries.top} onChange={(b) => onChange({ ...design, boundaries: { ...design.boundaries, top: b } })} />
           <BoundaryEditor label="Bottom" b={design.boundaries.bottom} onChange={(b) => onChange({ ...design, boundaries: { ...design.boundaries, bottom: b } })} />
           <div className="hint">Sides are adiabatic. h ≈ 1–5k W/m²K air heatsink, 10–50k cold plate, &gt;100k jet/microchannel (per die area).</div>
-          <h4>Mesh & solver</h4>
+          <details className="advanced">
+          <summary>Advanced: mesh &amp; solver</summary>
           <div className="row">
             <span className="lbl">In-plane cells</span>
             <NumField value={design.mesh.cells_x} min={2} step={1} onChange={(v) => onChange({ ...design, mesh: { ...design.mesh, cells_x: Math.round(v) } })} width={52} />×
@@ -263,6 +264,7 @@ export function StackEditor({ design, onChange, materials, selectedLayerId, onSe
             />
             Temperature-dependent conductivity k(T)
           </label>
+          </details>
         </div>
       )}
 

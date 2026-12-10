@@ -105,11 +105,11 @@ def detect(refresh: bool = False) -> list[dict]:
     providers = [
         {
             "id": "offline",
-            "name": "Built-in analyst",
+            "name": "Built-in analyst (no AI)",
             "kind": "offline",
             "available": True,
             "local": True,
-            "detail": "Deterministic rules over the lab's tools. No LLM, always available.",
+            "detail": "Instant, rule-based answers from the lab's own numbers. No language model, so it can't handle open-ended questions.",
             "models": [{"id": "default", "label": "Deterministic analyst"}],
         }
     ]

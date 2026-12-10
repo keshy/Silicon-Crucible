@@ -4,6 +4,7 @@ import { api } from '../api'
 import type { Overlay } from '../overlay'
 import { ago, fmt, fmtSig, materialColor } from '../util'
 import { DimensionCards } from './Dimensions'
+import { FriendlyMetrics, HeatPath } from './FriendlyMetrics'
 
 type Props = {
   run: RunFull | null
@@ -101,6 +102,13 @@ export function ResultsPanel({ run, live, onReproduce, onRerunLatest, onOpenAsDe
         </div>
       )}
 
+      {r.dimensions && (
+        <>
+          <h4>At a glance</h4>
+          <FriendlyMetrics result={r} keys={['peak_C', 'ir_drop_pct', 'energy_pJ_bit', 'warpage_um', 'lifetime_pct', 'cost_usd']} compact />
+        </>
+      )}
+
       {r.dimensions ? (
         <>
           <h4>Engineering scorecard</h4>
@@ -111,6 +119,11 @@ export function ResultsPanel({ run, live, onReproduce, onRerunLatest, onOpenAsDe
         <div className="banner">This run predates the multi-dimension analysis. Use “Reproduce” or “Re-run w/ latest materials” to score power, interconnect, stress, reliability and cost.</div>
       )}
 
+      <h4>Where the heat gets stuck</h4>
+      <HeatPath result={r} names={Object.fromEntries(run.design_snapshot.layers.map((l) => [l.id, l.name]))} />
+
+      <details className="advanced">
+      <summary>Engineering detail: thermal numbers, per-layer table, limitations</summary>
       <h4>🌡 Thermal detail</h4>
       <div className="metrics">
         <Metric
@@ -203,6 +216,7 @@ export function ResultsPanel({ run, live, onReproduce, onRerunLatest, onOpenAsDe
           ))}
         </ul>
       )}
+      </details>
 
       <h4>Notebook entry</h4>
       <textarea
@@ -228,6 +242,8 @@ export function ResultsPanel({ run, live, onReproduce, onRerunLatest, onOpenAsDe
           CSV
         </a>
       </div>
+      <details className="advanced">
+      <summary>Provenance &amp; solver log</summary>
       <div className="provenance">
         <div>
           run <code>{run.id}</code> · input <code>{run.input_hash.slice(0, 12)}</code> · result <code>{run.result_fingerprint?.slice(0, 12)}</code>
@@ -247,6 +263,7 @@ export function ResultsPanel({ run, live, onReproduce, onRerunLatest, onOpenAsDe
         {showLogs ? '▾' : '▸'} Solver log
       </h4>
       {showLogs && <pre className="logs">{run.logs}</pre>}
+      </details>
     </div>
   )
 }

@@ -58,6 +58,7 @@ class Store:
         self.path = path
         self._local = threading.local()
         self._lock = threading.Lock()
+        self._ephemeral: dict[str, dict] = {}
         with self.conn() as c:
             c.executescript(SCHEMA)
         self._seed_materials()
@@ -215,7 +216,17 @@ class Store:
     def append_log(self, rid: str, line: str):
         self.conn().execute("UPDATE runs SET logs = COALESCE(logs,'') || ? WHERE id=?", (line + "\n", rid))
 
+    def put_ephemeral_run(self, rec: dict, keep: int = 64) -> None:
+        """Lesson results: looked up like runs, never persisted or listed."""
+        with self._lock:
+            self._ephemeral.pop(rec["id"], None)
+            self._ephemeral[rec["id"]] = rec
+            while len(self._ephemeral) > keep:
+                self._ephemeral.pop(next(iter(self._ephemeral)))
+
     def get_run(self, rid: str, full: bool = True) -> dict | None:
+        if rid in self._ephemeral:
+            return self._ephemeral[rid]
         cols = "*" if full else RUN_LIGHT_COLS + ", logs"
         r = self.conn().execute(f"SELECT {cols} FROM runs WHERE id=?", (rid,)).fetchone()
         if not r:

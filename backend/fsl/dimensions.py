@@ -550,4 +550,14 @@ def evaluate(design: Design, out: SolveOutput, materials: dict, result: dict, T_
         elif d["id"] == "yield":
             key["cost_usd"] = next(m["value"] for m in d["metrics"] if m["label"] == "Silicon cost per good stack")
             key["stack_yield_pct"] = next(m["value"] for m in d["metrics"] if "yield" in m["label"].lower() and "Stack" in m["label"])
-    return {"dimensions": dims, "key_metrics": key}
+    return _plain({"dimensions": dims, "key_metrics": key})
+
+
+def _plain(obj):
+    if isinstance(obj, dict):
+        return {k: _plain(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_plain(v) for v in obj]
+    if isinstance(obj, np.generic):
+        return obj.item()
+    return obj

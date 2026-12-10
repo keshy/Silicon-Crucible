@@ -71,6 +71,41 @@ def _submit_run(data: dict, *, design_id=None, experiment_id=None, label=None, q
     return store.get_run(rid, full=False)
 
 
+# ---------------- learn mode ----------------
+@app.post("/api/learn/simulate")
+def learn_simulate(body: dict = Body(...)):
+    from . import learn
+
+    data = learn.design_from_knobs(body.get("knobs") or {})
+    d = _validate(data)
+    materials = store.resolve_materials(_material_refs(d))
+    options = {"uncertainty": False, "convergence_check": False}
+    ih = runner.input_hash(data, materials, options)
+    rid = f"learn_{ih[:12]}"
+    rec = store.get_run(rid)
+    if rec is None:
+        result = runner.execute(data, materials, options, log=lambda m: None)
+        rec = {
+            "id": rid, "design_id": None, "experiment_id": None, "label": data["name"], "question": "", "status": "succeeded",
+            "created_at": time.time(), "started_at": None, "finished_at": time.time(), "input_hash": ih,
+            "result_fingerprint": result["result_fingerprint"], "error": None, "reproduces": None, "notes": "", "logs": "",
+            "design_snapshot": data, "materials_snapshot": materials, "options": options, "environment": runner.environment(), "result": result,
+        }
+        store.put_ephemeral_run(rec)
+    return {"run": rec, "knobs": {**learn.DEFAULT_KNOBS, **(body.get("knobs") or {})}}
+
+
+@app.post("/api/learn/to-design")
+def learn_to_design(body: dict = Body(...)):
+    from . import learn
+
+    data = learn.design_from_knobs(body.get("knobs") or {})
+    data["name"] = body.get("name") or "My first 3D chip"
+    data["mesh"] = {"cells_x": 40, "cells_y": 40, "convergence_check": True}
+    _validate(data)
+    return store.save_design(data)
+
+
 # ---------------- meta ----------------
 @app.get("/api/health")
 def health():
