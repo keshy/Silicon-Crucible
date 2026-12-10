@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { Experiment, KeyMetrics, Material } from '../api'
+import type { Experiment, Material } from '../api'
+import type { FriendlyKey } from './FriendlyMetrics'
 import { api } from '../api'
 import { BarChart } from './Chart'
 import { StatusBadge } from './ResultsPanel'
@@ -8,7 +9,7 @@ import { ago, fmt } from '../util'
 
 type Catalog = Awaited<ReturnType<typeof api.experimentCatalog>>
 
-const METRICS: { key: keyof KeyMetrics; label: string; unit: string; ref?: { value: number; label: string } }[] = [
+const METRICS: { key: FriendlyKey; label: string; unit: string; ref?: { value: number; label: string } }[] = [
   { key: 'peak_C', label: 'Peak temperature', unit: '°C', ref: { value: 105, label: '105 °C junction limit' } },
   { key: 'ir_drop_pct', label: 'Worst supply droop', unit: '% Vdd', ref: { value: 5, label: '5% budget' } },
   { key: 'energy_pJ_bit', label: 'Energy per bit moved', unit: 'pJ' },
@@ -42,7 +43,7 @@ export function Experiments({ materials, activeExperimentId, onSelectExperiment,
   const [uncertainty, setUncertainty] = useState(true)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [metric, setMetric] = useState<keyof KeyMetrics>('ir_drop_pct')
+  const [metric, setMetric] = useState<FriendlyKey>('ir_drop_pct')
 
   useEffect(() => {
     api.experimentCatalog().then(setCatalog)

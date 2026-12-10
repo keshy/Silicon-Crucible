@@ -127,3 +127,15 @@ Feedback was that the Lab was too complex for a newcomer. The spec targets "end 
 - **Glossary:** 27 terms written for software engineers, with hover definitions in lessons and tutor replies.
 - **Tutor:** the system prompt switches between a beginner guide (software analogies, short, one thing to try, nudges toward the challenge) and the engineer guide.
 - **Default model:** Claude Code (Sonnet) when detected, with one-time inline consent for cloud providers.
+
+## Update: beyond stacking, and real-world references
+
+Feedback was that the course leaned too heavily on vertical stacking. It should show where the industry actually is, let the learner propose ideas, and include Intel 14A and TSMC A14 as reference architectures.
+
+- **Architecture is now a choice, not an assumption.** `technology.layout` (`stack` or `side_by_side`) and `chiplet_count` add a 2.5D model. Chiplets sit as silicon regions in a mold-compound layer on a silicon interposer. Die-to-die energy is `E_2D + (n−1)/n × 0.5 pJ/bit`, bandwidth scales with chiplet edge length, and yield is per chiplet plus interposer cost and attach yield. A single die larger than the 858 mm² reticle is reported as "can't be made".
+- **Transistor generation** (`n3`, `n2`, `a14`) scales power and area and raises wafer price. The scale factors follow public vendor claims, and wafer prices are press estimates.
+- **Backside power** cuts the grid's sheet resistance to 0.3× and changes the geometry: dies thinned to 20 µm, a power network under each die, and a bonded carrier wafer on top. The physics reproduces the real trade-off: less IR drop, hotter hot spots.
+- **Industry catalogue** (`data/landscape.json`, as of December 2026): 12 levers across 8 layers, the Intel 14A and TSMC A14 reference architectures, a comparison table and 6 shipped products. Every example carries a source URL; items from secondary sources are flagged. The assistant gains `get_industry_landscape` and `propose_learn_setup`, which produces a "Try it in the sandbox" proposal. An "ideas" page context makes the tutor review a user's idea against the catalogue.
+- **Course changes:** three new lessons (transistors, architecture, backside power), an open-ended final challenge that more than one architecture can pass, a free-build sandbox, and Explore pages (big picture, 14A vs A14, your ideas). Tests check that every new control moves its metrics in the taught direction and that the final challenge has more than one valid answer.
+
+Limits: CFET, High-NA lithography, HBM, 3D DRAM, co-packaged optics and panel-level packaging are explained but not simulated. The 14A and A14 presets are illustrative approximations built from public numbers, not process models.

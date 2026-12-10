@@ -1,6 +1,6 @@
 import type { Layer } from './api'
 
-export type Visual = 'substrate' | 'bumps' | 'hybrid' | 'die' | 'beol' | 'tim' | 'lid' | 'diamond' | 'interposer' | 'plain'
+export type Visual = 'substrate' | 'bumps' | 'hybrid' | 'die' | 'beol' | 'tim' | 'lid' | 'diamond' | 'interposer' | 'bspdn' | 'carrier' | 'plain'
 
 export function visualKind(l: Layer): Visual {
   const m = l.material.split('@')[0]
@@ -11,6 +11,8 @@ export function visualKind(l: Layer): Visual {
   if (l.kind === 'tim') return 'tim'
   if (l.kind === 'heat_spreader') return m === 'diamond_cvd' ? 'diamond' : 'lid'
   if (l.kind === 'interposer') return 'interposer'
+  if (l.kind === 'power_network') return 'bspdn'
+  if (l.id === 'carrier') return 'carrier'
   if (m === 'si') return 'die'
   return 'plain'
 }
@@ -80,6 +82,20 @@ export const LEARN: Record<Visual, { title: string; body: string; why: string; a
     body: 'A passive silicon (or glass) slab with fine wiring that sits under several chiplets side by side and connects them: “2.5D” packaging.',
     why: 'Enables chiplets to talk with high bandwidth without stacking them, which keeps heat paths short.',
     analogy: 'A high-speed backplane that connects several boards (chiplets) side by side.',
+  },
+  bspdn: {
+    title: 'Backside power network',
+    body:
+      'Thick copper power wiring built on the BACK of a thinned die, feeding the transistors from below through nano-TSVs. The front-side wiring is then free for signals. ' +
+      'Intel calls its versions PowerVia (18A) and PowerDirect (14A); TSMC calls its version Super Power Rail (A16).',
+    why: 'Power takes a short, fat path instead of climbing through a dozen thin signal layers, so voltage droop falls. The catch: the die must be thinned to almost nothing and bonded to a carrier, so heat spreads less and hotspots get hotter.',
+    analogy: 'Giving the power supply its own dedicated network instead of sharing the data network: less congestion for both.',
+  },
+  carrier: {
+    title: 'Carrier wafer',
+    body: 'With backside power, the device wafer is flipped, bonded face-down onto a plain silicon carrier wafer, and thinned from the back to expose the transistors for the power wiring.',
+    why: 'Heat now has to leave through the front-side wiring and the bond before reaching this carrier, which is one reason backside power runs hotter.',
+    analogy: 'A mounting plate: structural, not doing any compute.',
   },
   plain: {
     title: 'Layer',

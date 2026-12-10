@@ -106,7 +106,7 @@ def power_delivery(design: Design, out: SolveOutput) -> dict:
     a_tsv = math.pi * (d_tsv / 2) ** 2
     n_tsv_rail = A / p**2 / 2
     f_lat = lattice_factor(round((d_tsv / 2) / p, 4))
-    Rs = t.pdn_sheet_res_mohm_sq * 1e-3
+    Rs = t.pdn_sheet_res_mohm_sq * 1e-3 * (t.backside_grid_factor if t.backside_power else 1.0)
 
     tiers_out, maps = [], {}
     tsv_cum = 0.0
@@ -164,6 +164,12 @@ def power_delivery(design: Design, out: SolveOutput) -> dict:
             f"Supply enters from the bottom: board+package loop {t.package_res_mohm} mΩ → microbumps → power TSVs through each die below a tier.",
             f"Power TSVs: {t.tsv_diameter_um} µm Cu on a {t.power_tsv_pitch_um} µm lattice, half Vdd / half ground; current shared equally.",
             f"On-die grid: {t.pdn_sheet_res_mohm_sq} mΩ/sq effective sheet fed at each TSV (unit-cell lattice model, factor {f_lat:.3f}).",
+            *(
+                [f"Backside power delivery: thick dedicated metal on the back of the die feeds the transistors directly, modeled as "
+                 f"{t.backside_grid_factor:.0%} of the front-side grid resistance. Frees front-side wiring for signals (not modeled)."]
+                if t.backside_power
+                else []
+            ),
             "EM guidelines: Cu 1 MA/cm², solder 10 kA/cm² at 105 °C (order-of-magnitude design rules).",
         ],
         "learn": (
@@ -176,6 +182,63 @@ def power_delivery(design: Design, out: SolveOutput) -> dict:
     }
 
 
+def _active_area_mm2(design: Design, li: int) -> list[float]:
+    """Areas of the silicon pieces in an active layer (regions of 'si' over a non-silicon base), or the full footprint."""
+    layer = design.layers[li]
+    pieces = [r.rect.w_mm * r.rect.h_mm for r in layer.regions if r.material == "si"]
+    if pieces and layer.material != "si":
+        return pieces
+    return [design.footprint.x_mm * design.footprint.y_mm]
+
+
+def interconnect_side_by_side(design: Design, tiers: list[int]) -> dict:
+    t = design.technology
+    pieces = _active_area_mm2(design, tiers[0])
+    n = len(pieces)
+    A_total = sum(pieces)
+    edge = math.sqrt(pieces[0])
+    L = math.sqrt(A_total)
+    d = 2 / 3 * L
+    cross = (n - 1) / n
+    E1 = E_WIRE_PJ_BIT_MM * d
+    E = E1 + cross * t.d2d_energy_pj_bit
+    bw = edge * t.d2d_TBps_per_mm
+    penalty = (E / E1 - 1) * 100
+    return {
+        "id": "interconnect",
+        "name": "Interconnect & data movement",
+        "status": "warn" if penalty > 100 else "good",
+        "headline": (
+            f"{n} chiplets side by side: {bw:.1f} TB/s per chiplet edge; moving a bit costs {E:.2f} pJ vs {E1:.2f} pJ "
+            f"on one big die ({penalty:.0f}% more)"
+        ),
+        "metrics": [
+            {"label": "Chiplets", "value": n, "unit": ""},
+            {"label": "Die-to-die link capacity per interface", "value": bw, "unit": "TB/s"},
+            {"label": "Avg on-chip distance", "value": d, "unit": "mm"},
+            {"label": "Share of traffic crossing between chiplets", "value": cross * 100, "unit": "%"},
+            {"label": "Energy per bit moved", "value": E, "unit": "pJ"},
+            {"label": "Energy per bit moved (one big die)", "value": E1, "unit": "pJ"},
+        ],
+        "energy_pJ_bit": E,
+        "energy_2d_pJ_bit": E1,
+        "bandwidth_TBps": bw,
+        "interfaces": [],
+        "assumptions": [
+            f"Chiplets talk across a silicon interposer or bridge at {t.d2d_energy_pj_bit} pJ/bit (UCIe/CoWoS/EMIB-class links).",
+            f"Link bandwidth is limited by chiplet edge length (shoreline): {t.d2d_TBps_per_mm} TB/s per mm of edge.",
+            "Traffic between uniformly random locations; a bit crosses a chiplet boundary with probability (n−1)/n. "
+            "Real designs place blocks to keep most traffic local.",
+        ],
+        "learn": (
+            "Splitting a big chip into chiplets side by side (2.5D) helps yield, cost and reuse, but data crossing between chiplets "
+            "pays extra energy for the off-die link, and bandwidth is limited by how much chiplet edge (shoreline) is available. "
+            "Stacking in 3D connects across the whole face instead of just the edge."
+        ),
+        "fidelity": "first-order analytical",
+    }
+
+
 def interconnect(design: Design, out: SolveOutput) -> dict:
     t = design.technology
     tiers = _tiers(design)
@@ -183,6 +246,8 @@ def interconnect(design: Design, out: SolveOutput) -> dict:
     A_mm2 = design.footprint.x_mm * design.footprint.y_mm
     if N == 0:
         return _na("interconnect", "Interconnect & data movement", "No active dies in this design.")
+    if t.layout == "side_by_side" and len(_active_area_mm2(design, tiers[0])) > 1:
+        return interconnect_side_by_side(design, tiers)
     interfaces = []
     for a, b in zip(tiers, tiers[1:]):
         bonds = [l for l in design.layers[a + 1 : b] if l.kind.value == "bond_interface"]
@@ -230,6 +295,9 @@ def interconnect(design: Design, out: SolveOutput) -> dict:
             else f"Single die: average wire distance {d3:.1f} mm, {E3:.2f} pJ per bit moved"
         ),
         "metrics": metrics,
+        "energy_pJ_bit": E3,
+        "energy_2d_pJ_bit": E2,
+        "bandwidth_TBps": bw if interfaces else None,
         "interfaces": interfaces,
         "assumptions": [
             f"Signal fraction {t.signal_fraction:.0%} of bond sites; {t.gbps_per_signal} Gb/s per vertical signal (wide, slow parallel links).",
@@ -433,6 +501,28 @@ def yield_cost(design: Design) -> dict:
         alpha = 3.0
         return (1 + t.defect_density_per_cm2 * area / 100 / alpha) ** -alpha
 
+    if t.layout == "side_by_side" and len(_active_area_mm2(design, tiers[0])) > 1:
+        return yield_cost_side_by_side(design, tiers, dpw, die_yield)
+    if N == 1 and A > RETICLE_MM2:
+        return {
+            "id": "yield",
+            "name": "Yield & cost",
+            "status": "bad",
+            "headline": f"Can't be made: one {A:.0f} mm² die is bigger than the lithography reticle ({RETICLE_MM2:.0f} mm²)",
+            "metrics": [
+                {"label": "Die area", "value": A, "unit": "mm²"},
+                {"label": "Reticle limit", "value": RETICLE_MM2, "unit": "mm²"},
+                {"label": "Die yield", "value": 0.0, "unit": "%"},
+                {"label": "Stack yield", "value": 0.0, "unit": "%"},
+                {"label": "Silicon cost per good stack", "value": 0.0, "unit": "USD"},
+            ],
+            "cost_usd": None,
+            "yield_pct": 0.0,
+            "exceeds_reticle": True,
+            "assumptions": [f"Scanners expose at most ~26×33 mm ({RETICLE_MM2:.0f} mm²) per shot; larger logic must be split into chiplets or stacked."],
+            "learn": "The lithography scanner can only print a field of about 26×33 mm. Anything bigger has to be split into several dies.",
+            "fidelity": "first-order analytical",
+        }
     y_die = die_yield(A)
     cost_die = t.wafer_cost_usd / dpw(A)
     y_bonds = t.bond_yield_per_interface ** (N - 1)
@@ -472,6 +562,8 @@ def yield_cost(design: Design) -> dict:
             ),
         ],
         "planar_equivalent": planar,
+        "cost_usd": cost_stack,
+        "yield_pct": (y_die if N == 1 else stack_yield) * 100,
         "assumptions": [
             f"Negative-binomial yield, D₀ = {t.defect_density_per_cm2}/cm², clustering α = 3.",
             f"${t.wafer_cost_usd:,.0f} per {d:.0f} mm wafer; gross dies per wafer with edge loss.",
@@ -483,6 +575,68 @@ def yield_cost(design: Design) -> dict:
             "Random defects kill dies, and the chance a die is defect-free falls exponentially with its area — so one huge chip yields "
             "poorly and can't exceed the lithography reticle (~858 mm²). Splitting logic into smaller stacked dies improves yield, but "
             "every bonding step can fail too, and without testing dies before stacking one bad die scraps the whole stack."
+        ),
+        "fidelity": "first-order analytical",
+    }
+
+
+def yield_cost_side_by_side(design: Design, tiers: list[int], dpw, die_yield) -> dict:
+    t = design.technology
+    pieces = _active_area_mm2(design, tiers[0])
+    n = len(pieces)
+    Ac = pieces[0]
+    A_int = design.footprint.x_mm * design.footprint.y_mm
+    y_die = die_yield(Ac)
+    cost_die = t.wafer_cost_usd / dpw(Ac)
+    y_attach = t.bond_yield_per_interface**n
+    interposer = A_int * t.interposer_cost_usd_per_mm2
+    if t.known_good_die:
+        pkg_yield = y_attach
+        cost = (n * cost_die / y_die + interposer + n * t.bonding_cost_usd_per_interface) / y_attach
+    else:
+        pkg_yield = y_die**n * y_attach
+        cost = (n * cost_die + interposer + n * t.bonding_cost_usd_per_interface) / pkg_yield
+    A2 = sum(pieces)
+    planar = {"area_mm2": A2, "exceeds_reticle": A2 > RETICLE_MM2}
+    if not planar["exceeds_reticle"] and dpw(A2) > 0:
+        planar.update({"yield": die_yield(A2), "cost_per_good_usd": t.wafer_cost_usd / dpw(A2) / die_yield(A2), "dies_per_wafer": dpw(A2)})
+    over = A_int > 3.3 * RETICLE_MM2
+    status = "bad" if over else _status(pkg_yield if not t.known_good_die else pkg_yield * y_die, 0.5, 0.2, higher_is_worse=False)
+    vs = (
+        f"one {A2:.0f} mm² die would exceed the reticle"
+        if planar["exceeds_reticle"]
+        else f"vs ≈${planar['cost_per_good_usd']:,.0f} as one {A2:.0f} mm² die"
+    )
+    return {
+        "id": "yield",
+        "name": "Yield & cost",
+        "status": status,
+        "headline": f"{n} chiplets of {Ac:.0f} mm² on a {A_int:.0f} mm² interposer: ≈${cost:,.0f} per good package; {vs}",
+        "metrics": [
+            {"label": "Chiplet area", "value": Ac, "unit": "mm²"},
+            {"label": "Chiplet yield", "value": y_die * 100, "unit": "%"},
+            {"label": "Interposer area", "value": A_int, "unit": "mm²"},
+            {"label": "Stack assembly yield" if t.known_good_die else "Stack yield", "value": pkg_yield * 100, "unit": "%"},
+            {"label": "Silicon cost per good stack", "value": cost, "unit": "USD"},
+            *(
+                [{"label": "2D equivalent die yield", "value": planar["yield"] * 100, "unit": "%"},
+                 {"label": "2D equivalent cost per good die", "value": planar["cost_per_good_usd"], "unit": "USD"}]
+                if "yield" in planar
+                else []
+            ),
+        ],
+        "planar_equivalent": planar,
+        "cost_usd": cost,
+        "yield_pct": pkg_yield * 100,
+        "assumptions": [
+            f"Negative-binomial yield, D₀ = {t.defect_density_per_cm2}/cm², α = 3, per chiplet.",
+            f"Interposer ${t.interposer_cost_usd_per_mm2}/mm² (older-node silicon); attach yield {t.bond_yield_per_interface:.1%} per chiplet.",
+            f"Interposers beyond ~3.3× reticle ({3.3 * RETICLE_MM2:.0f} mm²) need stitching or organic/RDL alternatives (CoWoS-L/R class).",
+            "Packaging, test and NRE excluded.",
+        ],
+        "learn": (
+            "Small chiplets yield far better than one huge die because a single defect only scraps a small piece. You pay for an "
+            "interposer and assembly instead, and the package can be bigger than any single die could ever be."
         ),
         "fidelity": "first-order analytical",
     }
@@ -538,18 +692,20 @@ def evaluate(design: Design, out: SolveOutput, materials: dict, result: dict, T_
         if d["id"] == "power":
             key["ir_drop_pct"] = max(t["droop_pct"] for t in d["tiers"])
         elif d["id"] == "interconnect":
-            key["energy_pJ_bit"] = next(m["value"] for m in d["metrics"] if m["label"] == "Energy per bit moved (3D)")
-            bw = [m["value"] for m in d["metrics"] if m["label"].startswith("Die-to-die link capacity")]
-            if bw:
-                key["bandwidth_TBps"] = bw[0]
+            key["energy_pJ_bit"] = d["energy_pJ_bit"]
+            key["energy_2d_pJ_bit"] = d["energy_2d_pJ_bit"]
+            if d.get("bandwidth_TBps"):
+                key["bandwidth_TBps"] = d["bandwidth_TBps"]
         elif d["id"] == "mechanical":
             key["warpage_um"] = max(abs(d["metrics"][0]["value"]), abs(d["metrics"][1]["value"]))
             key["die_stress_MPa"] = d["metrics"][3]["value"]
         elif d["id"] == "reliability":
             key["lifetime_pct"] = d["metrics"][0]["value"]
         elif d["id"] == "yield":
-            key["cost_usd"] = next(m["value"] for m in d["metrics"] if m["label"] == "Silicon cost per good stack")
-            key["stack_yield_pct"] = next(m["value"] for m in d["metrics"] if "yield" in m["label"].lower() and "Stack" in m["label"])
+            key["cost_usd"] = d["cost_usd"]
+            key["stack_yield_pct"] = d["yield_pct"]
+            if d.get("exceeds_reticle"):
+                key["exceeds_reticle"] = True
     return _plain({"dimensions": dims, "key_metrics": key})
 
 

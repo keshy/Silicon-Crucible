@@ -490,5 +490,38 @@
     "E_GPa": 63,
     "poisson": 0.2,
     "cte_ppm_K": 3.3
+  },
+  {
+    "id": "mold_compound",
+    "name": "Epoxy mold compound (silica-filled)",
+    "category": "polymer",
+    "k_xy_W_mK": {
+      "nominal": 0.9,
+      "low": 0.6,
+      "high": 3.0
+    },
+    "k_z_W_mK": {
+      "nominal": 0.9,
+      "low": 0.6,
+      "high": 3.0
+    },
+    "temperature_model": null,
+    "valid_T_C": [
+      -55,
+      175
+    ],
+    "density_kg_m3": 1950,
+    "cp_J_kgK": 900,
+    "maturity": "commercial",
+    "provenance": [
+      {
+        "source": "Typical datasheet range for silica-filled epoxy molding compounds",
+        "note": "Standard grades ~0.7–1 W/m·K; high-thermal grades with alumina filler reach ~3 W/m·K."
+      }
+    ],
+    "E_GPa": 20,
+    "poisson": 0.3,
+    "cte_ppm_K": 10,
+    "mech_note": "Below glass transition (~150 °C); CTE roughly triples above Tg."
   }
 ]

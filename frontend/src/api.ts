@@ -95,6 +95,8 @@ export type KeyMetrics = {
   lifetime_pct: number | null
   cost_usd: number | null
   stack_yield_pct: number | null
+  energy_2d_pJ_bit?: number | null
+  exceeds_reticle?: boolean
 }
 export type DimStatus = 'good' | 'warn' | 'bad' | 'n/a'
 export type Dimension = {
@@ -202,7 +204,9 @@ export type ProviderInfo = {
   models: ProviderModel[]
 }
 export type AssistantSettings = { provider: string; base_url: string; model: string; allow_remote: boolean; has_api_key: boolean }
-export type Proposal = { type: 'run_variant'; design_id?: string | null; run_id?: string | null; patches: Record<string, unknown>; label: string; rationale: string }
+export type RunProposal = { type: 'run_variant'; design_id?: string | null; run_id?: string | null; patches: Record<string, unknown>; label: string; rationale: string }
+export type LearnProposal = { type: 'learn_setup'; knobs: Record<string, unknown>; label: string; rationale: string }
+export type Proposal = RunProposal | LearnProposal
 export type ChatReply = { reply: string; tool_calls: { tool: string; args: unknown }[]; proposals: Proposal[]; provider: string }
 export type Benchmark = {
   id: string
@@ -301,6 +305,47 @@ export const api = {
   approve: (proposal: Proposal) => req<RunLight>('POST', '/api/assistant/approve', { proposal }),
   audit: () => req<{ id: number; at: number; provider: string; tool: string; args: unknown; summary: string }[]>('GET', '/api/audit'),
   learnSimulate: (knobs: Record<string, unknown>) => req<{ run: RunFull; knobs: Record<string, unknown> }>('POST', '/api/learn/simulate', { knobs }),
+  landscape: () => req<Landscape>('GET', '/api/learn/landscape'),
   learnToDesign: (knobs: Record<string, unknown>, name: string) => req<DesignRecord>('POST', '/api/learn/to-design', { knobs, name }),
   solvers: () => req<{ id: string; version: string; capabilities: Record<string, string[]> }[]>('GET', '/api/solvers'),
+}
+
+export type LandscapeExample = { who: string; what: string; url: string; flag?: string }
+export type Lever = {
+  id: string
+  layer: string
+  name: string
+  status: 'shipping' | 'ramping' | 'pilot' | 'research'
+  one_liner: string
+  problem: string
+  how: string
+  examples: LandscapeExample[]
+  tradeoffs: string[]
+  in_lab: string
+  lesson?: string
+  try?: { knobs: Record<string, unknown>; note: string }
+}
+export type RefArch = {
+  id: string
+  vendor: string
+  name: string
+  summary: string
+  philosophy: string
+  status: string
+  recipe: { level: string; name: string; detail: string; url: string }[]
+  claims: { metric: string; value: string; vs: string; url: string }[]
+  timeline: { date: string; event: string; url: string }[]
+  predecessor: { name: string; points: LandscapeExample[] }
+  variants: LandscapeExample[]
+  risks: LandscapeExample[]
+  try: { knobs: Record<string, unknown>; note: string }
+}
+export type Landscape = {
+  as_of: string
+  disclaimer: string
+  layers: { id: string; name: string; question: string }[]
+  levers: Lever[]
+  reference_archs: RefArch[]
+  compare: { row: string; intel_14a: string; tsmc_a14: string }[]
+  products: { id: string; name: string; summary: string; levers: string[]; url: string }[]
 }

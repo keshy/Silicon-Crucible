@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Material, RunFull } from '../api'
+import type { Landscape, Material, RunFull } from '../api'
 import { api } from '../api'
 import { LEARN, visualKind } from '../learn'
 import { DEFAULT_KNOBS, KNOB_UI, LESSONS, type KnobId, type Knobs } from '../lessons'
@@ -7,9 +7,11 @@ import { OVERLAYS, overlayRange, type Overlay } from '../overlay'
 import { ChipView, ColorLegend } from './ChipView'
 import { FriendlyMetrics, HeatPath } from './FriendlyMetrics'
 import { Rich } from './Glossary'
+import { LandscapePage, type Page } from './Landscape'
 
 export type LearnContext = {
   mode: 'learn'
+  page: string
   lesson: string
   challenge: string
   knobs: Knobs
@@ -26,7 +28,17 @@ type Props = {
   onAsk: (q: string) => void
   onContext: (c: LearnContext) => void
   onGraduate: (knobs: Knobs) => void
+  tryRequest: { knobs: Record<string, unknown>; label: string; n: number } | null
 }
+
+const PAGES: { id: Page; icon: string; title: string; sub: string }[] = [
+  { id: 'landscape', icon: '🗺', title: 'The big picture', sub: 'Every lever chipmakers pull' },
+  { id: 'realworld', icon: '🏭', title: 'Real world: 14A vs A14', sub: 'Intel and TSMC’s next node' },
+  { id: 'ideas', icon: '💡', title: 'Your ideas', sub: 'Pitch one, get a review' },
+]
+const SANDBOX = LESSONS.findIndex((l) => l.sandbox)
+const GRADED = LESSONS.filter((l) => !l.sandbox)
+const FINAL = LESSONS.indexOf(GRADED[GRADED.length - 1])
 
 const loadDone = (): string[] => {
   try {
@@ -36,7 +48,7 @@ const loadDone = (): string[] => {
   }
 }
 
-export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: Props) {
+export function LearnMode({ active, materials, onAsk, onContext, onGraduate, tryRequest }: Props) {
   const [idx, setIdx] = useState(() => Math.min(LESSONS.length - 1, parseInt(localStorage.getItem('fsl.learn.idx') || '0') || 0))
   const lesson = LESSONS[idx]
   const [knobs, setKnobs] = useState<Knobs>({ ...DEFAULT_KNOBS, ...lesson.start })
@@ -48,10 +60,19 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
   const [visited, setVisited] = useState<Set<string>>(new Set())
   const [showHint, setShowHint] = useState(false)
   const [done, setDone] = useState<string[]>(loadDone)
+  const [page, setPage] = useState<Page | null>(null)
+  const [landscape, setLandscape] = useState<Landscape | null>(null)
+  const [tryLabel, setTryLabel] = useState<string | null>(null)
   const reqId = useRef(0)
+
+  useEffect(() => {
+    if (page && page !== 'ideas' && !landscape) api.landscape().then(setLandscape, (e) => setErr((e as Error).message))
+  }, [page, landscape])
 
   const goto = (i: number) => {
     const l = LESSONS[i]
+    setPage(null)
+    setTryLabel(null)
     setIdx(i)
     localStorage.setItem('fsl.learn.idx', String(i))
     setKnobs({ ...DEFAULT_KNOBS, ...l.start })
@@ -60,6 +81,21 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
     setVisited(new Set())
     setLayerId(null)
   }
+
+  const tryKnobs = (k: Record<string, unknown>, label: string) => {
+    goto(SANDBOX)
+    setKnobs({ ...DEFAULT_KNOBS, ...(k as Partial<Knobs>) })
+    setTryLabel(label)
+  }
+
+  const lastTry = useRef(0)
+  useEffect(() => {
+    if (tryRequest && tryRequest.n !== lastTry.current) {
+      lastTry.current = tryRequest.n
+      tryKnobs(tryRequest.knobs, tryRequest.label)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tryRequest])
 
   useEffect(() => {
     const id = ++reqId.current
@@ -109,8 +145,30 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
   const selLayer = design?.layers.find((l) => l.id === layerId)
 
   useEffect(() => {
+    const pg = PAGES.find((x) => x.id === page)
+    if (pg) {
+      onContext({
+        mode: 'learn',
+        page: pg.id,
+        lesson: pg.title,
+        challenge: '',
+        knobs,
+        run_id: null,
+        layer_id: null,
+        overlay: effOverlay,
+        suggestions:
+          pg.id === 'realworld'
+            ? ['What’s the difference between Intel 14A and TSMC A14?', 'Why is TSMC skipping High-NA EUV for A14?', 'What does backside power actually buy you?']
+            : pg.id === 'ideas'
+              ? ['What could replace copper wires between chips?', 'Is liquid cooling inside the chip a real thing?', 'What are the wildest ideas being researched right now?']
+              : ['Besides stacking, what’s improving chips the most right now?', 'Why is everyone moving to chiplets?', 'What is co-packaged optics?'],
+        label: ['Learn', pg.title],
+      })
+      return
+    }
     onContext({
       mode: 'learn',
+      page: lesson.sandbox ? 'sandbox' : 'lesson',
       lesson: `${lesson.kicker}: ${lesson.title}`,
       challenge: lesson.challenge,
       knobs,
@@ -120,8 +178,9 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
       suggestions: [...(selLayer ? [`What does the “${selLayer.name}” do?`] : []), ...lesson.ask, 'Give me a hint for this challenge'],
       label: ['Learn', `${lesson.kicker}`, `${knobs.tiers} chip${knobs.tiers > 1 ? 's' : ''}`, selLayer ? `“${selLayer.name}”` : '', effOverlay !== 'material' ? `${OVERLAYS.find((o) => o.id === effOverlay)!.label} view` : ''],
     })
-  }, [lesson, knobs, run?.id, layerId, effOverlay, selLayer, onContext])
+  }, [lesson, knobs, run?.id, layerId, effOverlay, selLayer, onContext, page])
 
+  const doneCount = done.filter((id) => GRADED.some((l) => l.id === id)).length
   const set = <K extends KnobId>(k: K, v: Knobs[K]) => setKnobs((s) => ({ ...s, [k]: v }))
   const overlays = OVERLAYS.filter((o) => o.id !== 'flux')
 
@@ -130,25 +189,56 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
       <nav className="lesson-nav">
         <div className="lesson-progress">
           <div className="muted small">
-            Your progress · {done.length}/{LESSONS.length}
+            Your progress · {doneCount}/{GRADED.length}
           </div>
           <div className="pbar">
-            <span style={{ width: `${(done.length / LESSONS.length) * 100}%` }} />
+            <span style={{ width: `${(doneCount / GRADED.length) * 100}%` }} />
           </div>
         </div>
-        {LESSONS.map((l, i) => (
-          <button key={l.id} className={`lesson-item ${i === idx ? 'on' : ''} ${done.includes(l.id) ? 'done' : ''}`} onClick={() => goto(i)}>
-            <span className="lesson-dot">{done.includes(l.id) ? '✓' : i === 0 ? '★' : i}</span>
+        <div className="nav-group">Lessons</div>
+        {LESSONS.map((l, i) =>
+          l.sandbox ? null : (
+            <button key={l.id} className={`lesson-item ${i === idx && !page ? 'on' : ''} ${done.includes(l.id) ? 'done' : ''}`} onClick={() => goto(i)}>
+              <span className="lesson-dot">{done.includes(l.id) ? '✓' : i === 0 ? '★' : i}</span>
+              <span>
+                <span className="lesson-kicker">{l.kicker}</span>
+                <span className="lesson-title">{l.title}</span>
+              </span>
+            </button>
+          ),
+        )}
+        <div className="nav-group">Explore</div>
+        {PAGES.map((pg) => (
+          <button key={pg.id} className={`lesson-item ${page === pg.id ? 'on' : ''}`} onClick={() => setPage(pg.id)}>
+            <span className="lesson-dot">{pg.icon}</span>
             <span>
-              <span className="lesson-kicker">{l.kicker}</span>
-              <span className="lesson-title">{l.title}</span>
+              <span className="lesson-kicker">{pg.sub}</span>
+              <span className="lesson-title">{pg.title}</span>
             </span>
           </button>
         ))}
+        <button className={`lesson-item ${idx === SANDBOX && !page ? 'on' : ''}`} onClick={() => goto(SANDBOX)}>
+          <span className="lesson-dot">🧪</span>
+          <span>
+            <span className="lesson-kicker">Every knob unlocked</span>
+            <span className="lesson-title">Free build</span>
+          </span>
+        </button>
         <div className="muted small nav-foot">Physics, power, stress and cost come from the same models as the Lab, on a faster, coarser grid.</div>
       </nav>
 
-      <section className="learn-stage">
+      {page && (
+        <LandscapePage
+          key={page}
+          page={page}
+          data={landscape}
+          onTry={tryKnobs}
+          onLesson={(id) => goto(Math.max(0, LESSONS.findIndex((l) => l.id === id)))}
+          onAsk={onAsk}
+          onIdea={(t) => onAsk(`My idea: ${t}\n\nPlease review it: which lever does it pull, who in industry is already trying something similar, what it helps and what it hurts, and whether I can approximate it in the sandbox.`)}
+        />
+      )}
+      <section className="learn-stage" hidden={!!page}>
         <div className="view-toolbar">
           <div className="seg">
             {overlays.map((o) => (
@@ -188,11 +278,16 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
         )}
       </section>
 
-      <aside className="lesson-card">
+      <aside className="lesson-card" hidden={!!page}>
         <div className="lesson-head">
           <span className="lesson-kicker">{lesson.kicker}</span>
           <h2>{lesson.title}</h2>
         </div>
+        {lesson.sandbox && tryLabel && (
+          <div className="try-banner">
+            Loaded: <b>{tryLabel}</b>. Change anything and watch every review update.
+          </div>
+        )}
         <div className="lesson-story">
           <Rich text={lesson.story} />
         </div>
@@ -205,7 +300,7 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
               return (
                 <div key={k} className="knob">
                   <div className="knob-label">
-                    {ui.label}
+                    {lesson.labels?.[k] ?? ui.label}
                     {ui.slider && <b>{ui.slider.fmt(knobs[k] as number)}</b>}
                   </div>
                   {ui.slider && (
@@ -239,6 +334,7 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
           </div>
         )}
 
+        {!lesson.sandbox && (
         <div className={`challenge ${passed ? 'passed' : ''}`}>
           <div className="challenge-title">{passed ? '🎉 Challenge complete' : '🎯 Challenge'}</div>
           <div>{lesson.challenge}</div>
@@ -265,6 +361,7 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
             </div>
           )}
         </div>
+        )}
 
         <div className="tutor-prompts">
           <div className="muted small">Ask the tutor</div>
@@ -279,7 +376,11 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate }: P
           <button disabled={idx === 0} onClick={() => goto(idx - 1)}>
             ← Back
           </button>
-          {idx < LESSONS.length - 1 ? (
+          {lesson.sandbox ? (
+            <button className="primary" onClick={() => onGraduate(knobs)}>
+              Open this design in the Lab →
+            </button>
+          ) : idx !== FINAL ? (
             <button className={passed ? 'primary' : ''} onClick={() => goto(idx + 1)}>
               {passed ? 'Next lesson →' : 'Skip →'}
             </button>

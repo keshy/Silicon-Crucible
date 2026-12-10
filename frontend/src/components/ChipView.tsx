@@ -1,5 +1,5 @@
 import { ContactShadows, Edges, Environment, Html, Lightformer, OrbitControls, RoundedBox } from '@react-three/drei'
-import { Canvas, type ThreeEvent } from '@react-three/fiber'
+import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { DesignData, Layer, Material, RunResult } from '../api'
@@ -116,6 +116,15 @@ function LayerBody({ layer, y, h, selected, ctx, hasDieNeighbor }: { layer: Laye
   const scalar = overlayScalar(result, layer.id, overlay)
   const lr = result?.layers.find((l) => l.id === layer.id)
 
+  const pieces = useMemo(() => (layer.material.split('@')[0] === 'mold_compound' ? (layer.regions ?? []).filter((r) => r.material.split('@')[0] !== 'mold_compound') : []), [layer])
+  const pieceMode = realistic && pieces.length > 0
+  const pw = pieces[0]?.rect.w_mm ?? 1
+  const ph = pieces[0]?.rect.h_mm ?? 1
+  const pieceTex = useDisposable(
+    () => (!pieceMode ? null : vis === 'die' ? dieShot({ ...layer, sources: [] }, pw, ph) : beolTexture(layer.id + '_p', pw, ph)),
+    [pieceMode, vis, layer, pw, ph],
+  )
+
   const wide = vis === 'substrate'
   const W = wide ? fx + 2 * margin : fx
   const D = wide ? fy + 2 * margin : fy
@@ -125,17 +134,20 @@ function LayerBody({ layer, y, h, selected, ctx, hasDieNeighbor }: { layer: Laye
   const realTex = useDisposable(() => {
     if (!realistic) return null
     if (vis === 'die') return dieShot(layer, fx, fy)
-    if (vis === 'beol' || vis === 'interposer') return beolTexture(layer.id, fx, fy)
+    if (pieceMode) return null
+    if (vis === 'beol' || vis === 'interposer' || vis === 'bspdn') return beolTexture(layer.id, fx, fy)
     if (vis === 'hybrid') return bondPadTexture(fx, fy)
     if (vis === 'substrate') return substrateTexture(layer.id, W, D, fx, fy)
-    if (vis === 'lid') return lidTexture(fx, fy, ['FUTURE SILICON LAB', ctx.designName.slice(0, 28), `${ctx.tiers}-tier 3D stack · eng. sample`])
+    if (vis === 'lid') return lidTexture(fx, fy, ['FUTURE SILICON LAB', ctx.designName.slice(0, 28), ctx.tiers > 1 ? `${ctx.tiers}-tier 3D stack · eng. sample` : 'engineering sample'])
     if (vis === 'tim') return noiseTexture(layer.id, '#8e9297', 120)
     return null
-  }, [realistic, vis, layer, fx, fy, W, D, ctx.designName, ctx.tiers])
+  }, [realistic, vis, layer, fx, fy, W, D, ctx.designName, ctx.tiers, pieceMode])
   const dataTex = useDisposable(() => (grid && range ? dataTexture(grid, range, overlay) : null), [grid, range, overlay])
 
   const sideColor = realistic
-    ? ({ substrate: '#173a24', bumps: '#3b4436', hybrid: '#9a6a45', die: '#3b414d', beol: '#2a3f66', tim: '#8b8f94', lid: '#c9ccd1', diamond: '#e6f3ff', interposer: '#4a5060', plain: '#6b7280' } as Record<Visual, string>)[vis]
+    ? pieceMode
+      ? '#141518'
+      : ({ substrate: '#173a24', bumps: '#3b4436', hybrid: '#9a6a45', die: '#3b414d', beol: '#2a3f66', tim: '#8b8f94', lid: '#c9ccd1', diamond: '#e6f3ff', interposer: '#4a5060', bspdn: '#8a5a2b', carrier: '#5d636e', plain: '#6b7280' } as Record<Visual, string>)[vis]
     : scalar !== null && range
       ? colorCss(overlay, scalar, range)
       : NEUTRAL
@@ -240,6 +252,23 @@ function LayerBody({ layer, y, h, selected, ctx, hasDieNeighbor }: { layer: Laye
           )}
         </mesh>
       )}
+      {pieceMode &&
+        pieces.map((r) => (
+          <group key={r.id}>
+            <mesh position={[r.rect.x_mm + r.rect.w_mm / 2, y + h / 2, -(r.rect.y_mm + r.rect.h_mm / 2)]} {...handlers}>
+              <boxGeometry args={[r.rect.w_mm, h * 1.04, r.rect.h_mm]} />
+              <meshStandardMaterial color={vis === 'die' ? '#3b414d' : '#2a3f66'} metalness={0.35} roughness={0.35} clippingPlanes={clip} transparent={xray} opacity={xray ? 0.3 : 1} />
+            </mesh>
+            <mesh position={[r.rect.x_mm + r.rect.w_mm / 2, y + h * 1.03 + 0.003, -(r.rect.y_mm + r.rect.h_mm / 2)]} rotation-x={-Math.PI / 2} {...handlers}>
+              <planeGeometry args={[r.rect.w_mm, r.rect.h_mm]} />
+              {vis === 'die' ? (
+                <meshStandardMaterial map={pieceTex} metalness={0.3} roughness={0.45} clippingPlanes={clip} />
+              ) : (
+                <meshPhysicalMaterial map={pieceTex} iridescence={1} iridescenceIOR={1.6} metalness={0.6} roughness={0.25} clippingPlanes={clip} />
+              )}
+            </mesh>
+          </group>
+        ))}
       {vis === 'bumps' && pillarGeo && (
         <Instanced items={bumpItems} geometry={pillarGeo} color={realistic ? '#c98a5c' : '#8b8f96'} clip={clip} />
       )}
@@ -257,6 +286,26 @@ function LayerBody({ layer, y, h, selected, ctx, hasDieNeighbor }: { layer: Laye
       )}
     </group>
   )
+}
+
+// Re-frames the camera when the package size or layer count changes (not on every knob tweak).
+function Fit({ fx, fy, totalH, diag, frameKey }: { fx: number; fy: number; totalH: number; diag: number; frameKey: string }) {
+  const camera = useThree((s) => s.camera)
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    camera.position.set(fx * 0.5 + diag * 0.95, totalH * 0.6 + diag * 0.62, diag * 0.85)
+    if (controls) {
+      controls.target.set(fx / 2, totalH / 2, -fy / 2)
+      controls.update()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameKey])
+  return null
 }
 
 export function ChipView({ paused, design, result, overlay, range, selectedLayerId, onSelectLayer, materials, onAsk }: Props) {
@@ -386,6 +435,7 @@ export function ChipView({ paused, design, result, overlay, range, selectedLayer
         )}
         <ContactShadows position={[fx / 2, 0, -fy / 2]} scale={diag * 2.2} opacity={0.55} blur={2.4} far={diag} resolution={512} color="#000000" />
         <OrbitControls target={[fx / 2, totalH / 2, -fy / 2]} makeDefault enableDamping />
+        <Fit fx={fx} fy={fy} totalH={totalH} diag={diag} frameKey={`${fx.toFixed(1)}|${fy.toFixed(1)}|${design.layers.length}`} />
       </Canvas>
 
       <div className="view-controls">

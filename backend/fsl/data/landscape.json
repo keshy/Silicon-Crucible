@@ -1,0 +1,1038 @@
+{
+  "as_of": "2026-12-10",
+  "disclaimer": "Compiled from vendor announcements and press coverage up to Dec 2026. Vendor performance numbers are marketing claims at specific operating points; wafer prices are press estimates. Items flagged 'secondary' rely on a single non-primary source. Roadmaps change: check the linked sources.",
+  "layers": [
+    {
+      "id": "transistor",
+      "name": "Transistors",
+      "question": "Make each switch faster and less leaky"
+    },
+    {
+      "id": "wiring",
+      "name": "Wiring & power",
+      "question": "Get power and signals to billions of switches"
+    },
+    {
+      "id": "litho",
+      "name": "Lithography",
+      "question": "Print smaller features"
+    },
+    {
+      "id": "architecture",
+      "name": "Chip architecture & packaging",
+      "question": "Combine more silicon than one die allows"
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "question": "Feed the compute with data"
+    },
+    {
+      "id": "materials",
+      "name": "Package materials",
+      "question": "Hold it all together, flat and reliable"
+    },
+    {
+      "id": "io",
+      "name": "Getting data off the package",
+      "question": "Talk to other chips across the rack"
+    },
+    {
+      "id": "cooling",
+      "name": "Cooling",
+      "question": "Remove the heat"
+    }
+  ],
+  "levers": [
+    {
+      "id": "gaa",
+      "layer": "transistor",
+      "name": "Gate-all-around transistors (nanosheets)",
+      "status": "shipping",
+      "one_liner": "Wrap the gate around stacked silicon ribbons instead of three sides of a fin, so each switch leaks less and drives more current.",
+      "problem": "FinFETs ran out of electrostatic control at ~3 nm: switches leak when 'off', wasting power.",
+      "how": "Several horizontal silicon sheets per transistor, gate on all four sides. Sheet width can vary per cell (TSMC NanoFlex; Intel RibbonFET).",
+      "examples": [
+        {
+          "who": "TSMC N2",
+          "what": "Volume production since Q4 2025; vs N3E: 10–15% faster or 25–30% lower power, ~15% more density",
+          "url": "https://www.techspot.com/news/110755-tsmc-2nm-n2-process-officially-enters-volume-production.html"
+        },
+        {
+          "who": "Intel 18A",
+          "what": "RibbonFET + PowerVia; Panther Lake laptops on sale Jan 2026",
+          "url": "https://www.intc.com/news-events/press-releases/detail/1757/ces-2026-intel-core-ultra-series-3-debuts-as-first-built"
+        },
+        {
+          "who": "Samsung SF2",
+          "what": "In production (Exynos 2600); SF1.4 moved to 2029",
+          "url": "https://www.tomshardware.com/tech-industry/samsung-foundry-updates-process-roadmap-to-move-1-4nm-node-to-2029-high-na-euv-will-enable-1nm-class-and-smaller-nodes-in-2030-and-beyond"
+        }
+      ],
+      "tradeoffs": [
+        "Wafers cost far more: press estimates ~$18–20k (N3) → ~$30k (N2) → ~$45k (A16/A14)",
+        "Each node gives smaller gains than the last",
+        "Power density rises as area shrinks faster than power"
+      ],
+      "in_lab": "simulated",
+      "lesson": "node",
+      "try": {
+        "knobs": {
+          "tiers": 1,
+          "power_W": 48,
+          "node": "n2"
+        },
+        "note": "Same work on a 2 nm-class GAA node: cooler, smaller, pricier wafer."
+      },
+      "keywords": [
+        "gaa",
+        "gate-all-around",
+        "nanosheet",
+        "ribbonfet",
+        "transistor",
+        "finfet",
+        "node",
+        "shrink",
+        "moore",
+        "2nm",
+        "n2",
+        "18a",
+        "smaller transistors",
+        "lower voltage",
+        "voltage",
+        "leakage",
+        "leak"
+      ]
+    },
+    {
+      "id": "cfet",
+      "layer": "transistor",
+      "name": "Stacked transistors (CFET) and forksheet",
+      "status": "research",
+      "one_liner": "Put the n-type and p-type transistor of a logic gate on top of each other: 3D stacking at the transistor level.",
+      "problem": "Even nanosheets need side-by-side n and p devices; cell area stops shrinking.",
+      "how": "Forksheet puts a thin wall between n and p sheets; CFET stacks them vertically, roughly halving the footprint of a logic cell.",
+      "examples": [
+        {
+          "who": "TSMC (IEDM 2025)",
+          "what": "Working CFET ring oscillator and 6T SRAM below 48 nm gate pitch",
+          "url": "https://doi.org/10.1109/iedm50572.2025.11353820"
+        },
+        {
+          "who": "Intel (VLSI 2026)",
+          "what": "CFET inverters at 45 nm pitch combined with PowerVia",
+          "url": "https://newsletter.semianalysis.com/p/vlsi2026"
+        },
+        {
+          "who": "imec",
+          "what": "Outer-wall forksheet to extend nanosheets to A10; CFET from A7",
+          "url": "https://www.imec-int.com/en/articles/outer-wall-forksheet-bridge-nanosheet-and-cfet-device-architectures-logic-technology"
+        }
+      ],
+      "tradeoffs": [
+        "Very complex process (sequential or monolithic stacking)",
+        "Heat concentrates further",
+        "Needs backside power to wire it up"
+      ],
+      "in_lab": "not modeled",
+      "keywords": [
+        "cfet",
+        "complementary fet",
+        "forksheet",
+        "stacked transistor",
+        "transistor stacking"
+      ]
+    },
+    {
+      "id": "bspdn",
+      "layer": "wiring",
+      "name": "Backside power delivery",
+      "status": "shipping",
+      "one_liner": "Move the power wiring under the transistors, on the back of the wafer, so power and signals stop fighting over the same wires.",
+      "problem": "Power had to climb through a dozen thin signal layers, losing voltage (IR drop) and stealing routing space.",
+      "how": "Thin the wafer to almost nothing, bond it face-down to a carrier, and build thick power wiring on the back with nano-TSVs (PowerVia) or direct contacts (PowerDirect, Super Power Rail).",
+      "examples": [
+        {
+          "who": "Intel PowerVia (18A)",
+          "what": "Intel claims ~10× less worst-case voltage droop and 8–10% better routing closure",
+          "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/intel-foundry-hpc-ai-brief.pdf"
+        },
+        {
+          "who": "Intel PowerDirect (14A)",
+          "what": "Contacts source/drain directly from the back instead of via nano-TSVs",
+          "url": "https://www.tomshardware.com/pc-components/cpus/intel-details-14a-performance-and-new-turbo-cells-that-unlock-maximum-cpu-and-gpu-frequency"
+        },
+        {
+          "who": "TSMC Super Power Rail",
+          "what": "A16 (vs N2P: 8–10% faster or 15–20% lower power), volume slipped to 2027; A12 (A14 + SPR) in 2029",
+          "url": "https://www.trendforce.com/news/2026/04/23/news-tsmc-unveils-latest-roadmap-a12-a13-set-for-2029-without-high-na-euv-a16-volume-production-delayed-to-2027/"
+        }
+      ],
+      "tradeoffs": [
+        "Hotter hotspots: thinned silicon spreads heat less, and heat now exits through the signal wiring",
+        "Extra wafer bonding and thinning steps cost money and yield",
+        "Harder to debug and probe"
+      ],
+      "in_lab": "simulated",
+      "lesson": "backside",
+      "try": {
+        "knobs": {
+          "tiers": 1,
+          "power_W": 60,
+          "power_vias": "sparse",
+          "power_side": "back"
+        },
+        "note": "Watch IR drop fall and the hotspot rise."
+      },
+      "keywords": [
+        "backside",
+        "backside power",
+        "powervia",
+        "powerdirect",
+        "super power rail",
+        "spr",
+        "bspdn",
+        "power delivery",
+        "ir drop",
+        "droop"
+      ]
+    },
+    {
+      "id": "highna",
+      "layer": "litho",
+      "name": "High-NA EUV lithography",
+      "status": "ramping",
+      "one_liner": "A new generation of EUV scanners with a bigger lens aperture that can print finer lines in one exposure.",
+      "problem": "Standard EUV needs multiple exposures for the finest layers, which costs time, money and yield.",
+      "how": "ASML's EXE:5000/5200 raise numerical aperture from 0.33 to 0.55 for ~1.7× finer resolution, at the price of a smaller exposure field per shot.",
+      "examples": [
+        {
+          "who": "ASML EXE:5200B",
+          "what": "~135 wafers/hour; tools cost roughly $380–400M each; 10 systems live at 4 customers (Sep 2026)",
+          "url": "https://www.trendforce.com/news/2026/09/01/news-asml-advances-high-na-euv-toward-high-volume-manufacturing-as-10-systems-reportedly-go-live-at-4-customers/"
+        },
+        {
+          "who": "Intel 14A",
+          "what": "Intel's first node built around High-NA; Intel says 14A wafers cost more than 18A",
+          "url": "https://www.tomshardware.com/tech-industry/semiconductors/intel-cfo-confirms-that-14a-will-be-more-expensive-to-use-than-18a-intel-expects-14a-fabrication-process-to-offer-15-20-percent-better-performance-per-watt-or-25-35-percent-lower-power-consumption-compared-to-18a"
+        },
+        {
+          "who": "TSMC",
+          "what": "No High-NA for A14, and none planned through 2029",
+          "url": "https://www.tomshardware.com/tech-industry/semiconductors/tsmc-unveils-process-technology-roadmap-through-2029-a12-a13-n2u-announced-a16-slips-to-2027"
+        },
+        {
+          "who": "Intel 18A",
+          "what": "Some layers dual-qualified on High-NA and in HVM for a subset of Panther Lake (ASML, Jul 2026)",
+          "url": "https://investor.asml.com/news-releases/news-release-details/high-na-euv-reaches-new-readiness-milestone"
+        }
+      ],
+      "tradeoffs": [
+        "Very expensive tools",
+        "Smaller field means very large dies need stitching",
+        "Competing bet: TSMC uses multi-patterning on 0.33-NA EUV instead"
+      ],
+      "in_lab": "indirect (part of the node's wafer cost)",
+      "keywords": [
+        "high-na",
+        "high na",
+        "euv",
+        "lithography",
+        "asml",
+        "scanner",
+        "exe:5200"
+      ]
+    },
+    {
+      "id": "chiplets",
+      "layer": "architecture",
+      "name": "Chiplets and 2.5D packaging",
+      "status": "shipping",
+      "one_liner": "Build a big chip from several smaller dies placed side by side on a silicon interposer or bridge.",
+      "problem": "One die can't exceed the scanner field (~858 mm²), and big dies yield badly because one defect kills the whole die.",
+      "how": "Small tested dies (chiplets) connect through dense wiring in a silicon interposer (TSMC CoWoS) or small embedded bridges (Intel EMIB).",
+      "examples": [
+        {
+          "who": "NVIDIA Blackwell",
+          "what": "Two reticle-limited dies joined by a 10 TB/s chip-to-chip link in one package",
+          "url": "https://www.nvidia.com/en-us/data-center/technologies/blackwell-architecture/"
+        },
+        {
+          "who": "TSMC CoWoS",
+          "what": "CoWoS-L at 5.5× reticle in production; 14× (~20 HBM stacks) planned for 2028",
+          "url": "https://pr.tsmc.com/english/news/3302"
+        },
+        {
+          "who": "Intel EMIB-T",
+          "what": "Ramping 2027; design awards cited with AWS, Cisco and Microsoft; EMIB/Foveros >150M units shipped",
+          "url": "https://timesofindia.indiatimes.com/technology/tech-news/intel-foundry-says-emib-t-packaging-will-ramp-in-2027-with-aws-cisco-and-microsoft-among-customers-as-it-pitches-packaging-as-the-next-ai-bottleneck/articleshow/136451520.cms"
+        }
+      ],
+      "tradeoffs": [
+        "Data crossing between chiplets costs extra energy",
+        "Bandwidth limited by chiplet edge length (shoreline)",
+        "Big packages warp; interposers and assembly add cost"
+      ],
+      "in_lab": "simulated",
+      "lesson": "arch",
+      "try": {
+        "knobs": {
+          "tiers": 12,
+          "arch": "chiplets"
+        },
+        "note": "1,200 mm² of logic: impossible as one die, buildable as chiplets."
+      },
+      "keywords": [
+        "chiplet",
+        "chiplets",
+        "2.5d",
+        "cowos",
+        "emib",
+        "interposer",
+        "ucie",
+        "bridge",
+        "side by side",
+        "reticle"
+      ]
+    },
+    {
+      "id": "hybrid3d",
+      "layer": "architecture",
+      "name": "3D stacking with hybrid bonding",
+      "status": "shipping",
+      "one_liner": "Stack dies face to face and fuse copper pads directly, a few microns apart, for thousands of vertical connections per mm².",
+      "problem": "Moving data across a big chip costs more energy than computing on it; chiplet edges limit bandwidth.",
+      "how": "Polish two dies flat, align, and bond copper-to-copper and oxide-to-oxide (TSMC SoIC, Intel Foveros Direct). No solder.",
+      "examples": [
+        {
+          "who": "AMD 3D V-Cache",
+          "what": "Extra SRAM cache die hybrid-bonded to the CPU die in Ryzen X3D processors",
+          "url": "https://www.amd.com/en/products/processors/technologies/3d-v-cache.html"
+        },
+        {
+          "who": "Intel Clearwater Forest",
+          "what": "18A compute tiles stacked on Intel 3 base tiles with Foveros Direct, plus EMIB (Jun 2026)",
+          "url": "https://www.tweaktown.com/news/111983/intel-officially-launches-xeon-6-plus-clearwater-forest-cpus-up-to-288-cores-built-on-intel-18a/index.html"
+        },
+        {
+          "who": "TSMC SoIC",
+          "what": "Bond pitch 9 µm (2023) → 6 µm (2025) → 4.5 µm for A14-on-A14 in 2029",
+          "url": "https://www.tomshardware.com/tech-industry/semiconductors/tsmc-soic-3d-stacking-roadmap-outlines-path-from-6-micron-pitches-today-to-4-5-micron-in-2029-fujitsus-monaka-cpu-to-benefit-from-face-to-face-chiplet-stacking"
+        },
+        {
+          "who": "Intel Foveros Direct",
+          "what": "~9 µm pitch, up to 10,000 connections/mm², under 0.05 pJ/bit",
+          "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/foveros-direct-3d-tech-brief.pdf"
+        }
+      ],
+      "tradeoffs": [
+        "Heat from lower dies must pass through upper ones",
+        "Power must climb the stack",
+        "One bad die or bond can scrap the stack; needs known-good-die testing"
+      ],
+      "in_lab": "simulated",
+      "lesson": "why3d",
+      "try": {
+        "knobs": {
+          "tiers": 4,
+          "arch": "stack",
+          "bond": "hybrid"
+        },
+        "note": "Compare energy per bit against one flat die."
+      },
+      "keywords": [
+        "3d",
+        "stack",
+        "stacking",
+        "hybrid bond",
+        "hybrid bonding",
+        "soic",
+        "foveros",
+        "v-cache",
+        "vertical",
+        "under the",
+        "on top of",
+        "memory under",
+        "memory on top",
+        "stacked"
+      ]
+    },
+    {
+      "id": "panel",
+      "layer": "architecture",
+      "name": "Panel-level and wafer-scale packaging",
+      "status": "pilot",
+      "one_liner": "Build packages on big square panels, or use a whole wafer as one giant system.",
+      "problem": "Round 300 mm wafers waste area when packages get huge, and AI systems want ever more silicon per package.",
+      "how": "Rectangular panels (TSMC CoPoS, 310×310 mm) or System-on-Wafer integration; Cerebras etches one chip across an entire wafer.",
+      "examples": [
+        {
+          "who": "Cerebras WSE-3",
+          "what": "One 46,225 mm² chip on TSMC 5 nm: 4 trillion transistors, 44 GB on-chip SRAM",
+          "url": "https://www.cerebras.ai/press-release/cerebras-announces-third-generation-wafer-scale-engine"
+        },
+        {
+          "who": "TSMC SoW-X",
+          "what": "System-on-Wafer listed at 40× reticle for 2029",
+          "url": "https://pr.tsmc.com/english/news/3302"
+        },
+        {
+          "who": "TSMC CoPoS",
+          "what": "310×310 mm panel pilot line by mid-2026; trial production 2027, volume 2028–29",
+          "url": "https://www.trendforce.com/news/2026/06/16/news-tsmc-reportedly-runs-dual-track-evaluation-on-copos-pilot-line-sparking-global-vs-local-vendor-competition/"
+        }
+      ],
+      "tradeoffs": [
+        "Defect tolerance must be designed in (spare cores, routing around defects)",
+        "Enormous power and cooling per package",
+        "Warpage over huge areas"
+      ],
+      "in_lab": "not modeled",
+      "keywords": [
+        "wafer-scale",
+        "wafer scale",
+        "cerebras",
+        "sow",
+        "system on wafer",
+        "panel",
+        "copos",
+        "whole wafer",
+        "one giant chip",
+        "giant chip"
+      ]
+    },
+    {
+      "id": "hbm",
+      "layer": "memory",
+      "name": "HBM: stacked DRAM next to the compute",
+      "status": "shipping",
+      "one_liner": "Stack DRAM dies with TSVs on a logic base die and place several stacks beside the processor on the interposer.",
+      "problem": "The 'memory wall': compute grew far faster than the bandwidth to feed it.",
+      "how": "8–16 DRAM dies per stack, thousands of short wires to the processor through the interposer. HBM4's base die is now made on a logic process.",
+      "examples": [
+        {
+          "who": "Samsung HBM4",
+          "what": "Mass production from Feb 2026 with a 4 nm logic base die",
+          "url": "https://news.samsungsemiconductor.com/global/samsung-ships-industry-first-commercial-hbm4-with-ultimate-performance-for-ai-computing/"
+        },
+        {
+          "who": "SK hynix HBM4/4E",
+          "what": "TSMC 12 nm-class base die; weighing TSMC 3 nm for HBM4E",
+          "url": "https://www.trendforce.com/news/2026/03/20/news-sk-hynix-reportedly-weighs-tsmc-3nm-for-hbm4e-logic-dies-to-gain-edge-over-samsung/"
+        }
+      ],
+      "tradeoffs": [
+        "Expensive and supply-limited",
+        "Hot: DRAM wants to stay cooler than logic",
+        "Consumes interposer area and shoreline"
+      ],
+      "in_lab": "not modeled",
+      "keywords": [
+        "hbm",
+        "hbm4",
+        "memory wall",
+        "dram stack",
+        "memory bandwidth",
+        "memory",
+        "dram",
+        "memory under",
+        "memory on top"
+      ]
+    },
+    {
+      "id": "dram3d",
+      "layer": "memory",
+      "name": "3D DRAM",
+      "status": "research",
+      "one_liner": "Build DRAM cells vertically, like 3D NAND flash did for storage.",
+      "problem": "DRAM cell scaling has nearly stalled.",
+      "how": "Vertical-channel transistors and 4F² cells first, then true multi-layer DRAM arrays.",
+      "examples": [
+        {
+          "who": "Samsung",
+          "what": "Working 10a-generation die with 4F² vertical-channel cells, targeting 2028; true 3D from a later generation (reported)",
+          "url": "https://www.trendforce.com/news/2026/04/24/news-samsung-reportedly-produces-sub-10nm-10a-dram-working-die-using-4f-square-and-vct-targets-2028-production/"
+        }
+      ],
+      "tradeoffs": [
+        "New materials and processes",
+        "Heat and refresh at high temperature"
+      ],
+      "in_lab": "not modeled",
+      "keywords": [
+        "3d dram",
+        "vertical dram",
+        "4f2",
+        "dram scaling"
+      ]
+    },
+    {
+      "id": "glass",
+      "layer": "materials",
+      "name": "Glass-core package substrates",
+      "status": "pilot",
+      "one_liner": "Replace the resin core of the package board with glass, which expands like silicon and stays flat.",
+      "problem": "Huge AI packages warp because resin boards expand ~6× more than silicon when heated.",
+      "how": "A glass core with laser-drilled through-glass vias; flatter, finer wiring, matched expansion.",
+      "examples": [
+        {
+          "who": "Intel",
+          "what": "Glass core with embedded EMIB shown Jan 2026; 510×515 mm panel at ECTC 2026; commercialisation ~2030 (TrendForce)",
+          "url": "https://www.tomshardware.com/tech-industry/manufacturing/glass-substrate-roadmap-examined"
+        },
+        {
+          "who": "Absolics / Samsung Electro-Mechanics",
+          "what": "Absolics in package qualification; SEMCO finished substrates targeted 2028+",
+          "url": "https://www.digitaltoday.co.kr/en/view/125847/glass-substrate-market-big-tech-qualification-test-results-near-mass-production-timing-diverges"
+        }
+      ],
+      "tradeoffs": [
+        "Glass is brittle to handle",
+        "New supply chain",
+        "Cost before volume"
+      ],
+      "in_lab": "simulated",
+      "lesson": "bend",
+      "try": {
+        "knobs": {
+          "tiers": 8,
+          "arch": "chiplets",
+          "board": "glass"
+        },
+        "note": "Compare warpage of a large chiplet package on resin vs glass."
+      },
+      "keywords": [
+        "glass",
+        "glass core",
+        "substrate",
+        "warpage",
+        "warp",
+        "bending"
+      ]
+    },
+    {
+      "id": "cpo",
+      "layer": "io",
+      "name": "Co-packaged optics",
+      "status": "ramping",
+      "one_liner": "Put the optical transceivers inside the package so data leaves the chip as light instead of over copper traces.",
+      "problem": "Electrical I/O to the rest of the rack burns a large share of system power and limits reach.",
+      "how": "Silicon photonics engines next to the switch or processor die; fibres attach directly to the package.",
+      "examples": [
+        {
+          "who": "NVIDIA",
+          "what": "Quantum-X Photonics low-volume shipments early 2026; Spectrum-X Photonics in full production Aug 2026",
+          "url": "https://macroplane.com/blog/nvidia-cpo-npo-update",
+          "flag": "secondary"
+        },
+        {
+          "who": "Broadcom",
+          "what": "Bailly (51.2T) in volume; Davisson (102.4T) delivered to customers",
+          "url": "https://www.trendforce.com/presscenter/news/20260727-13151.html"
+        },
+        {
+          "who": "TSMC COUPE",
+          "what": "Production on substrate from 2026; claims 2× power efficiency, 10× lower latency vs pluggables",
+          "url": "https://pr.tsmc.com/english/news/3302"
+        }
+      ],
+      "tradeoffs": [
+        "Lasers are temperature-sensitive and fail more than electronics",
+        "Serviceability: a dead optic can mean a dead package"
+      ],
+      "in_lab": "not modeled",
+      "keywords": [
+        "optics",
+        "photonics",
+        "cpo",
+        "co-packaged",
+        "optical",
+        "silicon photonics",
+        "light",
+        "copper",
+        "wire",
+        "wires",
+        "fiber",
+        "fibre",
+        "laser",
+        "photonic",
+        "photon",
+        "light instead"
+      ]
+    },
+    {
+      "id": "cooling",
+      "layer": "cooling",
+      "name": "Liquid and microfluidic cooling",
+      "status": "ramping",
+      "one_liner": "Bring liquid ever closer to the transistors: cold plates, then channels etched into the silicon itself.",
+      "problem": "AI chips dissipate hundreds of watts to over a kilowatt; air can't remove it.",
+      "how": "Direct liquid cold plates on the lid; in research, coolant flowing through microchannels in the back of the die.",
+      "examples": [
+        {
+          "who": "Microsoft",
+          "what": "Coolant channels etched into silicon removed heat up to 3× better than cold plates in lab tests (prototype, Sep 2025)",
+          "url": "https://news.microsoft.com/source/features/innovation/microfluidics-liquid-cooling-ai-chips/"
+        }
+      ],
+      "tradeoffs": [
+        "Plumbing, leaks and maintenance",
+        "Microchannels weaken and complicate the die"
+      ],
+      "in_lab": "simulated (as a stronger cooling coefficient)",
+      "lesson": "stackheat",
+      "try": {
+        "knobs": {
+          "tiers": 8,
+          "cooling": "jet"
+        },
+        "note": "Exotic cooling on an 8-chip stack."
+      },
+      "keywords": [
+        "cooling",
+        "liquid",
+        "microfluidic",
+        "cold plate",
+        "immersion",
+        "heat removal",
+        "cool",
+        "cooled",
+        "both sides",
+        "double-sided",
+        "two sides",
+        "water",
+        "diamond",
+        "cooling layer",
+        "cooling layers",
+        "fluid",
+        "channels",
+        "heat"
+      ]
+    }
+  ],
+  "reference_archs": [
+    {
+      "id": "intel_14a",
+      "vendor": "Intel",
+      "name": "Intel 14A",
+      "summary": "Intel's 1.4 nm-class node: 2nd-gen RibbonFET, PowerDirect backside power and High-NA EUV in one step.",
+      "philosophy": "Bet early on every new lever at once (backside power from 18A, High-NA at 14A) to regain process leadership.",
+      "status": "PDK 0.9 out (Oct 2026); risk production 2027; volume target 2028. No external customer publicly confirmed (Dec 2026).",
+      "recipe": [
+        {
+          "level": "Transistor",
+          "name": "RibbonFET 2",
+          "detail": "Second-generation gate-all-around nanoribbons.",
+          "url": "https://www.tomshardware.com/pc-components/cpus/intel-details-14a-performance-and-new-turbo-cells-that-unlock-maximum-cpu-and-gpu-frequency"
+        },
+        {
+          "level": "Power",
+          "name": "PowerDirect (backside)",
+          "detail": "Backside power contacting source/drain directly; 18A's PowerVia used nano-TSVs.",
+          "url": "https://www.tomshardware.com/pc-components/cpus/intel-details-14a-performance-and-new-turbo-cells-that-unlock-maximum-cpu-and-gpu-frequency"
+        },
+        {
+          "level": "Cells",
+          "name": "Turbo Cells",
+          "detail": "Double-height, high-drive cells placed only on critical paths for frequency.",
+          "url": "https://www.tomshardware.com/pc-components/cpus/intel-details-14a-performance-and-new-turbo-cells-that-unlock-maximum-cpu-and-gpu-frequency"
+        },
+        {
+          "level": "Lithography",
+          "name": "High-NA EUV",
+          "detail": "First Intel node built around it; wafers cost more than 18A.",
+          "url": "https://www.tomshardware.com/tech-industry/semiconductors/intel-cfo-confirms-that-14a-will-be-more-expensive-to-use-than-18a-intel-expects-14a-fabrication-process-to-offer-15-20-percent-better-performance-per-watt-or-25-35-percent-lower-power-consumption-compared-to-18a"
+        },
+        {
+          "level": "Packaging",
+          "name": "Foveros Direct + EMIB-T",
+          "detail": "~9 µm hybrid bonding for 3D tiles; EMIB-T bridges ramp 2027 (>12× reticle on roadmap).",
+          "url": "https://www.tomshardware.com/tech-industry/semiconductors/analyzing-intels-emib-and-foveros-advanced-packaging-roadmaps-how-intel-plans-to-scale-chips-in-every-direction"
+        }
+      ],
+      "claims": [
+        {
+          "metric": "Performance per watt",
+          "value": "+15–20%",
+          "vs": "18A",
+          "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/intel-foundry-hpc-ai-brief.pdf"
+        },
+        {
+          "metric": "Power at same speed",
+          "value": "−25–35%",
+          "vs": "18A",
+          "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/intel-foundry-hpc-ai-brief.pdf"
+        },
+        {
+          "metric": "Chip density",
+          "value": "~1.3×",
+          "vs": "18A",
+          "url": "https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2025-11/intel-foundry-hpc-ai-brief.pdf"
+        }
+      ],
+      "timeline": [
+        {
+          "date": "Apr 2025",
+          "event": "14A details and Turbo Cells announced",
+          "url": "https://www.tomshardware.com/pc-components/cpus/intel-details-14a-performance-and-new-turbo-cells-that-unlock-maximum-cpu-and-gpu-frequency"
+        },
+        {
+          "date": "Oct 2026",
+          "event": "PDK 0.9 available; PDK 1.0 planned Q1 2027",
+          "url": "https://www.tomshardware.com/tech-industry/semiconductors/intel-14a-moves-closer-to-production-as-pdk-0-9-becomes-available-process-design-kit-gives-developers-important-production-milestone-ahead-of-1-0-in-2027"
+        },
+        {
+          "date": "2027",
+          "event": "Risk production (Intel CFO: early 2027; other reports: H2 2027)",
+          "url": "https://wccftech.com/intel-cfo-david-zinsner-says-the-company-is-very-confident-in-14a-expecting-risk-production-to-start-in-early-2027-as-firm-removes-some-risk-factors-for-technology/"
+        },
+        {
+          "date": "2028",
+          "event": "High-volume manufacturing target",
+          "url": "https://www.tomshardware.com/tech-industry/semiconductors/intel-14a-moves-closer-to-production-as-pdk-0-9-becomes-available-process-design-kit-gives-developers-important-production-milestone-ahead-of-1-0-in-2027"
+        }
+      ],
+      "predecessor": {
+        "name": "Intel 18A (shipping)",
+        "points": [
+          {
+            "who": "Intel",
+            "what": "RibbonFET + PowerVia; Panther Lake (Core Ultra Series 3) launched Jan 2026",
+            "url": "https://www.intc.com/news-events/press-releases/detail/1757/ces-2026-intel-core-ultra-series-3-debuts-as-first-built"
+          },
+          {
+            "who": "Intel",
+            "what": "Claims vs Intel 3: up to 15% perf/W, 30% density (Oct 2025); site now says up to 18% perf or 38% lower power",
+            "url": "https://www.intel.com/content/www/us/en/newsroom/news/client-computing/intel-unveils-panther-lake-architecture-first-ai-pc-platform-built-on-18a.html",
+            "flag": "2026 update"
+          },
+          {
+            "who": "Intel",
+            "what": "Clearwater Forest: 18A compute tiles on Intel 3 base tiles via Foveros Direct (Jun 2026)",
+            "url": "https://www.tweaktown.com/news/111983/intel-officially-launches-xeon-6-plus-clearwater-forest-cpus-up-to-288-cores-built-on-intel-18a/index.html"
+          }
+        ]
+      },
+      "variants": [
+        {
+          "who": "Intel",
+          "what": "14A-E (power-efficient) and 14A-P announced; no published schedule",
+          "url": "https://moorinsightsstrategy.com/intel-foundry-direct-connect-2025-expands-roadmap-and-partnerships/"
+        }
+      ],
+      "risks": [
+        {
+          "who": "Intel SEC filing",
+          "what": "Prospects for a significant external 14A customer 'are uncertain'",
+          "url": "https://www.sec.gov/Archives/edgar/data/50863/000005086326000060/intc014890-arsa.pdf"
+        },
+        {
+          "who": "Intel CFO",
+          "what": "Defect density 'dropping like a rock', fastest since 22 nm (Dec 2026)",
+          "url": "https://bits-chips.com/article/intel-14a-defect-density-dropping-like-a-rock/"
+        }
+      ],
+      "keywords": [
+        "14a",
+        "intel 14a",
+        "1.4nm",
+        "1.4 nm",
+        "intel roadmap",
+        "powerdirect",
+        "turbo cells"
+      ],
+      "try": {
+        "knobs": {
+          "tiers": 4,
+          "arch": "stack",
+          "node": "a14",
+          "power_side": "back",
+          "bond": "hybrid",
+          "power_W": 12
+        },
+        "note": "Illustrative Intel-style recipe: 1.4 nm-class tiles with backside power, hybrid-bonded in 3D."
+      }
+    },
+    {
+      "id": "tsmc_a14",
+      "vendor": "TSMC",
+      "name": "TSMC A14",
+      "summary": "TSMC's 1.4 nm-class node: 2nd-gen nanosheets with NanoFlex Pro, front-side power at launch, no High-NA.",
+      "philosophy": "Add one big change at a time and keep cost and yield predictable; scale through packaging (CoWoS, SoIC) instead.",
+      "status": "Volume production planned for 2028. Backside-power version renamed A12 (2029).",
+      "recipe": [
+        {
+          "level": "Transistor",
+          "name": "2nd-gen nanosheet + NanoFlex Pro",
+          "detail": "Mix cell types on one chip to trade speed against density per block.",
+          "url": "https://pr.tsmc.com/english/news/3228"
+        },
+        {
+          "level": "Power",
+          "name": "Front-side (at launch)",
+          "detail": "Backside Super Power Rail arrives on A16 (2027) and A12 (A14 + SPR, 2029).",
+          "url": "https://pr.tsmc.com/english/news/3302"
+        },
+        {
+          "level": "Lithography",
+          "name": "0.33-NA EUV",
+          "detail": "TSMC says it doesn't need High-NA for A14; none planned through 2029.",
+          "url": "https://www.tomshardware.com/tech-industry/semiconductors/tsmc-reiterates-it-doesnt-need-high-na-euv-for-1-4nm-class-process-technology"
+        },
+        {
+          "level": "Packaging",
+          "name": "SoIC + CoWoS + SoW",
+          "detail": "SoIC 6 µm today → 4.5 µm A14-on-A14 (2029); CoWoS 5.5× reticle now, 14× in 2028; SoW-X 40× reticle (2029).",
+          "url": "https://pr.tsmc.com/english/news/3302"
+        },
+        {
+          "level": "I/O",
+          "name": "COUPE optics",
+          "detail": "Co-packaged optics on substrate from 2026.",
+          "url": "https://pr.tsmc.com/english/news/3302"
+        }
+      ],
+      "claims": [
+        {
+          "metric": "Speed at same power",
+          "value": "+10–15%",
+          "vs": "N2",
+          "url": "https://iedm26.mapyourshow.com/8_0/sessions/session-details.cfm?scheduleid=331"
+        },
+        {
+          "metric": "Power at same speed",
+          "value": "−25–30%",
+          "vs": "N2",
+          "url": "https://iedm26.mapyourshow.com/8_0/sessions/session-details.cfm?scheduleid=331"
+        },
+        {
+          "metric": "Chip density",
+          "value": "~1.2×",
+          "vs": "N2",
+          "url": "https://iedm26.mapyourshow.com/8_0/sessions/session-details.cfm?scheduleid=331"
+        },
+        {
+          "metric": "Wafer price (press estimate)",
+          "value": "~$45,000 (range $35–45k)",
+          "vs": "",
+          "url": "https://www.thenews.com.pk/latest/1420399-tsmc-apple-eye-14nm-chips-as-costs-surge-ahead-of-2028"
+        }
+      ],
+      "timeline": [
+        {
+          "date": "Apr 2025",
+          "event": "A14 announced: up to 15% speed, 30% power, >20% logic density vs N2",
+          "url": "https://pr.tsmc.com/english/news/3228"
+        },
+        {
+          "date": "Apr 2026",
+          "event": "Roadmap: A13 (6% optical shrink) and A12 (A14 + Super Power Rail) for 2029; A16 slips to 2027",
+          "url": "https://pr.tsmc.com/english/news/3302"
+        },
+        {
+          "date": "Dec 2026",
+          "event": "IEDM paper: 10–15% speed, 25–30% power, ~20% density; SRAM cell < 0.017 µm²",
+          "url": "https://iedm26.mapyourshow.com/8_0/sessions/session-details.cfm?scheduleid=331"
+        },
+        {
+          "date": "2028",
+          "event": "Volume production",
+          "url": "https://pr.tsmc.com/english/news/3228"
+        }
+      ],
+      "predecessor": {
+        "name": "TSMC N2 / A16",
+        "points": [
+          {
+            "who": "TSMC N2",
+            "what": "Volume since Q4 2025; vs N3E 10–15% faster or 25–30% lower power, ~15% density",
+            "url": "https://www.techspot.com/news/110755-tsmc-2nm-n2-process-officially-enters-volume-production.html"
+          },
+          {
+            "who": "TSMC A16",
+            "what": "N2P + Super Power Rail; volume moved to 2027 (customer timing, per TSMC)",
+            "url": "https://www.trendforce.com/news/2026/04/23/news-tsmc-unveils-latest-roadmap-a12-a13-set-for-2029-without-high-na-euv-a16-volume-production-delayed-to-2027/"
+          },
+          {
+            "who": "Press",
+            "what": "Wafer price estimates: N3 ~$18–20k, N2 ~$30k, A16 up to ~$45k",
+            "url": "https://www.tomshardware.com/tech-industry/semiconductors/tsmc-could-charge-up-to-usd45-000-for-1-6nm-wafers-rumors-allege-a-50-percent-increase-in-pricing-over-prior-gen-wafers"
+          }
+        ]
+      },
+      "variants": [
+        {
+          "who": "TSMC",
+          "what": "A13 (optical shrink) and A12 (backside power) in 2029; N2U in 2028",
+          "url": "https://pr.tsmc.com/english/news/3302"
+        }
+      ],
+      "risks": [
+        {
+          "who": "TSMC",
+          "what": "No High-NA through 2029: relies on multi-patterning for the finest layers",
+          "url": "https://www.tomshardware.com/tech-industry/semiconductors/tsmc-unveils-process-technology-roadmap-through-2029-a12-a13-n2u-announced-a16-slips-to-2027"
+        }
+      ],
+      "keywords": [
+        "a14",
+        "tsmc a14",
+        "1.4nm",
+        "1.4 nm",
+        "tsmc roadmap",
+        "nanoflex",
+        "a12",
+        "a13"
+      ],
+      "try": {
+        "knobs": {
+          "tiers": 8,
+          "arch": "chiplets",
+          "node": "a14",
+          "power_side": "front",
+          "board": "organic",
+          "power_W": 12
+        },
+        "note": "Illustrative TSMC-style recipe: 1.4 nm-class chiplets on a CoWoS-class interposer, front-side power."
+      }
+    }
+  ],
+  "compare": [
+    {
+      "row": "Transistor",
+      "intel_14a": "RibbonFET 2 (GAA gen 2)",
+      "tsmc_a14": "Nanosheet gen 2 + NanoFlex Pro"
+    },
+    {
+      "row": "Backside power",
+      "intel_14a": "Yes: PowerDirect",
+      "tsmc_a14": "Not at launch (A12, 2029)"
+    },
+    {
+      "row": "High-NA EUV",
+      "intel_14a": "Yes, first node built on it",
+      "tsmc_a14": "No (none through 2029)"
+    },
+    {
+      "row": "Power vs predecessor",
+      "intel_14a": "−25–35% vs 18A",
+      "tsmc_a14": "−25–30% vs N2"
+    },
+    {
+      "row": "Density vs predecessor",
+      "intel_14a": "~1.3× vs 18A",
+      "tsmc_a14": "~1.2× vs N2"
+    },
+    {
+      "row": "Volume production",
+      "intel_14a": "Target 2028",
+      "tsmc_a14": "2028"
+    },
+    {
+      "row": "3D bonding",
+      "intel_14a": "Foveros Direct ~9 µm",
+      "tsmc_a14": "SoIC 6 µm → 4.5 µm (2029)"
+    },
+    {
+      "row": "Customers (Dec 2026)",
+      "intel_14a": "None publicly confirmed",
+      "tsmc_a14": "Not announced; Apple reported as early adopter"
+    }
+  ],
+  "products": [
+    {
+      "id": "b200",
+      "name": "NVIDIA Blackwell (B200)",
+      "summary": "Two reticle-limited dies in one package with a 10 TB/s die-to-die link, plus HBM.",
+      "levers": [
+        "chiplets",
+        "hbm"
+      ],
+      "url": "https://www.nvidia.com/en-us/data-center/technologies/blackwell-architecture/",
+      "keywords": [
+        "blackwell",
+        "b200",
+        "nvidia gpu"
+      ]
+    },
+    {
+      "id": "mi300x",
+      "name": "AMD Instinct MI300X",
+      "summary": "Compute chiplets 3D-stacked on I/O dies, side by side on an interposer with eight HBM stacks: 2.5D and 3D combined.",
+      "levers": [
+        "hybrid3d",
+        "chiplets",
+        "hbm"
+      ],
+      "url": "https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html",
+      "keywords": [
+        "mi300",
+        "mi300x",
+        "instinct"
+      ]
+    },
+    {
+      "id": "x3d",
+      "name": "AMD Ryzen X3D (3D V-Cache)",
+      "summary": "An SRAM cache die hybrid-bonded to the CPU die: stacking used where it helps most (memory close to cores).",
+      "levers": [
+        "hybrid3d"
+      ],
+      "url": "https://www.amd.com/en/products/processors/technologies/3d-v-cache.html",
+      "keywords": [
+        "x3d",
+        "v-cache",
+        "vcache",
+        "ryzen",
+        "cache",
+        "memory on top",
+        "memory under",
+        "sram on"
+      ]
+    },
+    {
+      "id": "cwf",
+      "name": "Intel Xeon 6+ (Clearwater Forest)",
+      "summary": "18A compute tiles on Intel 3 base tiles via Foveros Direct, connected with EMIB: up to 288 E-cores.",
+      "levers": [
+        "hybrid3d",
+        "chiplets",
+        "bspdn",
+        "gaa"
+      ],
+      "url": "https://www.tweaktown.com/news/111983/intel-officially-launches-xeon-6-plus-clearwater-forest-cpus-up-to-288-cores-built-on-intel-18a/index.html",
+      "keywords": [
+        "clearwater forest",
+        "xeon 6+",
+        "xeon"
+      ]
+    },
+    {
+      "id": "ptl",
+      "name": "Intel Core Ultra Series 3 (Panther Lake)",
+      "summary": "First high-volume product on 18A: RibbonFET transistors with PowerVia backside power.",
+      "levers": [
+        "gaa",
+        "bspdn"
+      ],
+      "url": "https://www.intc.com/news-events/press-releases/detail/1757/ces-2026-intel-core-ultra-series-3-debuts-as-first-built",
+      "keywords": [
+        "panther lake",
+        "core ultra"
+      ]
+    },
+    {
+      "id": "wse3",
+      "name": "Cerebras WSE-3",
+      "summary": "One chip the size of a whole wafer: 46,225 mm², 4 trillion transistors.",
+      "levers": [
+        "panel"
+      ],
+      "url": "https://www.cerebras.ai/press-release/cerebras-announces-third-generation-wafer-scale-engine",
+      "keywords": [
+        "wse",
+        "wse-3"
+      ]
+    }
+  ]
+}

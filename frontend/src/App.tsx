@@ -40,6 +40,7 @@ export default function App() {
     localStorage.setItem('fsl.mode', m)
   }
   const [learnCtx, setLearnCtx] = useState<LearnContext | null>(null)
+  const [tryRequest, setTryRequest] = useState<{ knobs: Record<string, unknown>; label: string; n: number } | null>(null)
   const [glossary, setGlossary] = useState(false)
   const [focusedDimension, setFocusedDimension] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('results')
@@ -226,7 +227,7 @@ export default function App() {
   ].slice(0, 5)
   const learning = mode === 'learn'
   const screen: ScreenContext = learning && learnCtx
-    ? { tab: 'learn', mode: 'learn', lesson: learnCtx.lesson, challenge: learnCtx.challenge, knobs: learnCtx.knobs, design_id: null, run_id: learnCtx.run_id, experiment_id: null, layer_id: learnCtx.layer_id, dimension: null, overlay: learnCtx.overlay }
+    ? { tab: 'learn', mode: 'learn', page: learnCtx.page, lesson: learnCtx.lesson, challenge: learnCtx.challenge, knobs: learnCtx.knobs, design_id: null, run_id: learnCtx.run_id, experiment_id: null, layer_id: learnCtx.layer_id, dimension: null, overlay: learnCtx.overlay }
     : labScreen
   const contextLabel = learning && learnCtx ? learnCtx.label : labLabel
   const suggestions = learning && learnCtx ? learnCtx.suggestions.slice(0, 5) : labSuggestions
@@ -297,7 +298,7 @@ export default function App() {
           {error}
         </div>
       )}
-      <LearnMode active={learning} materials={materials} onAsk={ask} onContext={setLearnCtx} onGraduate={graduate} />
+      <LearnMode active={learning} materials={materials} onAsk={ask} onContext={setLearnCtx} onGraduate={graduate} tryRequest={tryRequest} />
       <main hidden={learning}>
         <aside className="left">
           {design && (
@@ -422,6 +423,10 @@ export default function App() {
         pendingQuestion={pendingQuestion}
         onConsumedQuestion={() => setPendingQuestion(null)}
         onRunStarted={(id) => trackRun(id)}
+        onTryKnobs={(knobs, label) => {
+          setMode('learn')
+          setTryRequest((r) => ({ knobs, label, n: (r?.n ?? 0) + 1 }))
+        }}
       />
     </div>
   )

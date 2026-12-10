@@ -120,6 +120,16 @@ class Technology(BaseModel):
     bond_yield_per_interface: float = Field(default=0.99, gt=0, le=1)
     bonding_cost_usd_per_interface: float = Field(default=2.0, ge=0)
     known_good_die: bool = True
+    layout: Literal["stack", "side_by_side"] = Field(
+        default="stack", description="How active dies are arranged: stacked vertically, or side by side on an interposer (2.5D)"
+    )
+    chiplet_count: int = Field(default=1, ge=1, le=64, description="Number of side-by-side chiplets (layout=side_by_side)")
+    d2d_energy_pj_bit: float = Field(default=0.5, gt=0, description="Energy per bit for a chiplet-to-chiplet link across the interposer")
+    d2d_TBps_per_mm: float = Field(default=0.5, gt=0, description="Die-to-die bandwidth per mm of chiplet edge (shoreline)")
+    interposer_cost_usd_per_mm2: float = Field(default=0.04, ge=0)
+    backside_power: bool = Field(default=False, description="Power delivered through a dedicated network on the back of the die")
+    backside_grid_factor: float = Field(default=0.3, gt=0, le=1, description="On-die grid resistance with backside power, relative to front-side")
+    node: str = Field(default="generic", description="Process node label, for display")
 
 
 class Design(BaseModel):

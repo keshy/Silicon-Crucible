@@ -12,18 +12,30 @@ Requires `uv` and Node 20+. Data is stored in `~/.future-silicon-lab/lab.sqlite`
 
 ## New here? Start in Learn mode
 
-The app opens in **🎓 Learn** mode, a guided course written for software engineers who are curious about hardware. It has eight short lessons, each with a story, a few plain-language controls, a live 3D chip and a challenge that the real simulator checks:
+The app opens in **🎓 Learn** mode, a guided course written for software engineers who are curious about hardware. Stacking is only one of the levers it covers. Each lesson has a story, a few plain-language controls, a live 3D chip and a challenge that the real simulator checks:
 
 1. **What's actually inside a chip?** Click around the 3D package.
 2. **Where does the heat go?** Heat flow explained as latency through a chain of hops.
-3. **Why stack chips at all?** Hybrid bonding versus solder bumps, measured as energy per bit.
-4. **The catch: heat piles up.** Eight chips sharing one exit.
-5. **Power has to climb the stack.** IR drop and power vias.
-6. **Things bend when they heat up.** Warpage, stress and glass-core boards.
-7. **Can we afford it?** Yield, known-good-die testing and cost.
-8. **Final challenge.** Design a 6-chip stack that passes thermal, power, mechanical, reliability and cost reviews, then open it in the Lab.
+3. **Better transistors.** 3 nm FinFET versus 2 nm and 1.4 nm gate-all-around: less power and area, but pricier wafers.
+4. **One big chip, chiplets, or a stack?** Reticle limit and yield versus die-to-die energy versus heat.
+5. **Why stack chips at all?** Hybrid bonding versus solder bumps, measured as energy per bit.
+6. **The catch: heat piles up.** Many chips sharing one exit.
+7. **Power has to climb the stack.** IR drop and power vias.
+8. **Power from the back.** Backside power delivery (PowerVia, Super Power Rail): less voltage drop, hotter hot spots.
+9. **Things bend when they heat up.** Warpage, stress and glass-core boards.
+10. **Can we afford it?** Yield, known-good-die testing and cost.
+11. **Final challenge: design an AI accelerator.** It has to pass thermal, power, data, mechanical, reliability and cost reviews. More than one architecture can pass. Then open it in the Lab.
 
-The controls (chips, cooler, paste, lid, bonding, power vias, board, process maturity, testing) are translated into a full design and solved with the same physics as the Lab, on a coarser, faster grid. Results are shown as everyday comparisons such as boiling water, human hairs and years of life, plus a "where the heat gets stuck" chart. Underlined terms show a definition on hover, and **📖 Glossary** lists them all. The assistant becomes a **tutor**: it knows the lesson, the challenge and your settings, and can explain things for someone *new to hardware* (software analogies) or *an engineer*. Progress is saved in the browser.
+The **Explore** section sits next to the lessons:
+
+- **🗺 The big picture.** Twelve industry levers grouped by layer: transistors, power and wiring, lithography, packaging, memory, I/O and cooling. Each has its status, who is doing it (with source links), trade-offs, and either a "Try it" sandbox preset or a note that it is explained but not modeled. Shipped products (Blackwell, MI300X, X3D, Clearwater Forest, Panther Lake, WSE-3) are mapped to the levers they use.
+- **🏭 Real world: Intel 14A vs TSMC A14.** Both 1.4 nm-class reference architectures shown as recipe stacks (transistor, power, lithography, cells, packaging, I/O), with vendor claims, timelines, predecessors, risks and a side-by-side table. An illustrative "Try it" preset approximates each recipe in the simulator.
+- **💡 Your ideas.** Pitch any idea. The tutor maps it to the closest levers, cites who is already trying something similar, says what it helps and hurts, and can offer a "Try it in the sandbox" setup. Ideas are kept in a notebook in the browser.
+- **🧪 Free build.** Every control unlocked, with no challenge.
+
+The industry catalogue is in `backend/fsl/data/landscape.json`, dated December 2026. Vendor numbers are marketing claims, and wafer prices are press estimates.
+
+The controls (amount of logic, how to build it, transistor generation, power delivery side, cooler, paste, lid, bonding, power vias, board, process maturity, testing) are translated into a full design and solved with the same physics as the Lab, on a coarser, faster grid. Results are shown as everyday comparisons such as boiling water, human hairs and years of life, plus a "where the heat gets stuck" chart. Underlined terms show a definition on hover, and **📖 Glossary** lists them all. The assistant becomes a **tutor**: it knows the lesson, the challenge and your settings, and can explain things for someone *new to hardware* (software analogies) or *an engineer*. Progress is saved in the browser.
 
 Switch to **🔬 Lab** for the full workbench. Its results now open with an *At a glance* strip, with engineering detail folded away.
 

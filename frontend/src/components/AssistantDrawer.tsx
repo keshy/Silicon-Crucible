@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AssistantSettings, ChatReply, Proposal, ProviderInfo } from '../api'
+import type { AssistantSettings, ChatReply, Proposal, ProviderInfo, RunProposal } from '../api'
 import { api } from '../api'
+import { knobSummary } from '../lessons'
 import { Markdown } from './Markdown'
 
 type Msg = { role: 'user' | 'assistant'; content: string; meta?: ChatReply }
@@ -25,11 +26,12 @@ type Props = {
   pendingQuestion: string | null
   onConsumedQuestion: () => void
   onRunStarted: (runId: string) => void
+  onTryKnobs: (knobs: Record<string, unknown>, label: string) => void
 }
 
 const CLOUD = new Set(['claude_code', 'codex'])
 
-export function AssistantDrawer({ open, onOpenChange, context, contextLabel, suggestions, pendingQuestion, onConsumedQuestion, onRunStarted }: Props) {
+export function AssistantDrawer({ open, onOpenChange, context, contextLabel, suggestions, pendingQuestion, onConsumedQuestion, onRunStarted, onTryKnobs }: Props) {
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -108,7 +110,12 @@ export function AssistantDrawer({ open, onOpenChange, context, contextLabel, sug
   }, [pendingQuestion])
 
   const approve = async (p: Proposal) => {
-    const run = await api.approve(p)
+    if (p.type === 'learn_setup') {
+      setApproved((s) => new Set(s).add(JSON.stringify(p)))
+      onTryKnobs(p.knobs, p.label)
+      return
+    }
+    const run = await api.approve(p as RunProposal)
     setApproved((s) => new Set(s).add(JSON.stringify(p)))
     onRunStarted(run.id)
   }
@@ -291,10 +298,14 @@ export function AssistantDrawer({ open, onOpenChange, context, contextLabel, sug
                       <strong>{p.label}</strong>
                     </div>
                     <div className="muted small">{p.rationale}</div>
-                    <code className="small">{JSON.stringify(p.patches)}</code>
+                    {p.type === 'learn_setup' ? (
+                      <div className="knob-summary small">{knobSummary(p.knobs)}</div>
+                    ) : (
+                      <code className="small">{JSON.stringify(p.patches)}</code>
+                    )}
                     <div className="actions">
-                      <button className="primary mini" disabled={done} onClick={() => approve(p)}>
-                        {done ? 'Started ✓' : 'Approve & run'}
+                      <button className="primary mini" disabled={done && p.type !== 'learn_setup'} onClick={() => approve(p)}>
+                        {p.type === 'learn_setup' ? (done ? 'Loaded ✓ (load again)' : '▶ Try it in the sandbox') : done ? 'Started ✓' : 'Approve & run'}
                       </button>
                     </div>
                   </div>

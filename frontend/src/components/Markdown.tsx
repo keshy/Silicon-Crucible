@@ -4,7 +4,7 @@ import { autoGlossary } from './Glossary'
 function inline(text: string, key: string, seen?: Set<string>): ReactNode[] {
   const plain = (t: string, k: string) => (seen ? autoGlossary(t, seen, k) : [t])
   const out: ReactNode[] = []
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|_[^_]+_|\*[^*]+\*)/g
+  const re = /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|_[^_]+_|\*[^*]+\*)/g
   let last = 0
   let m: RegExpExecArray | null
   let i = 0
@@ -12,7 +12,14 @@ function inline(text: string, key: string, seen?: Set<string>): ReactNode[] {
     if (m.index > last) out.push(...plain(text.slice(last, m.index), `${key}-p${i}`))
     const t = m[0]
     const k = `${key}-${i++}`
-    if (t.startsWith('**')) out.push(<strong key={k}>{t.slice(2, -2)}</strong>)
+    const link = /^\[([^\]]+)\]\((.+)\)$/.exec(t)
+    if (link)
+      out.push(
+        <a key={k} href={link[2]} target="_blank" rel="noreferrer">
+          {link[1]}
+        </a>,
+      )
+    else if (t.startsWith('**')) out.push(<strong key={k}>{t.slice(2, -2)}</strong>)
     else if (t.startsWith('`')) out.push(<code key={k}>{t.slice(1, -1)}</code>)
     else out.push(<em key={k}>{t.slice(1, -1)}</em>)
     last = m.index + t.length

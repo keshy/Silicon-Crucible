@@ -95,6 +95,13 @@ def learn_simulate(body: dict = Body(...)):
     return {"run": rec, "knobs": {**learn.DEFAULT_KNOBS, **(body.get("knobs") or {})}}
 
 
+@app.get("/api/learn/landscape")
+def learn_landscape():
+    from .assistant import load_landscape
+
+    return load_landscape()
+
+
 @app.post("/api/learn/to-design")
 def learn_to_design(body: dict = Body(...)):
     from . import learn

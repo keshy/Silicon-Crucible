@@ -87,5 +87,22 @@ def propose_library_update(material_id: str, changes: dict[str, Any], citation: 
     return _call("propose_library_update", {"material_id": material_id, "changes": changes, "citation": citation})
 
 
+@server.tool(
+    description="Curated, sourced snapshot of industry practice: improvement levers, reference architectures (Intel 14A/18A, "
+    "TSMC A14/A16/N2), shipped products. Optional topic filter. Use for real-world questions and cite its sources."
+)
+def get_industry_landscape(topic: str | None = None) -> str:
+    return _call("get_industry_landscape", {"topic": topic})
+
+
+@server.tool(
+    description="PROPOSE Learn-mode sandbox settings (user clicks to apply). knobs: tiers 1-12, power_W 1-60, arch stack|chiplets|monolithic, "
+    "node n3|n2|a14, power_side front|back, cooling passive|laptop|desktop|liquid|jet, paste basic|metal, lid copper|diamond, "
+    "bond hybrid|bumps, stagger, power_vias sparse|normal|dense, board organic|glass, process new|maturing|mature, kgd."
+)
+def propose_learn_setup(knobs: dict[str, Any], label: str, rationale: str = "") -> str:
+    return _call("propose_learn_setup", {"knobs": knobs, "label": label, "rationale": rationale})
+
+
 if __name__ == "__main__":
     server.run("stdio")

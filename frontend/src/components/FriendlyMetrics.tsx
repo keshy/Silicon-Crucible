@@ -2,7 +2,7 @@ import type { KeyMetrics, RunResult } from '../api'
 import { dimension } from '../overlay'
 import { Term } from './Glossary'
 
-export type FriendlyKey = keyof KeyMetrics
+export type FriendlyKey = Exclude<keyof KeyMetrics, 'energy_2d_pJ_bit' | 'exceeds_reticle'>
 
 type Tone = 'good' | 'warn' | 'bad'
 type Friendly = { label: React.ReactNode; value: string; tone: Tone; compare: string }
@@ -16,6 +16,10 @@ const HAIR_UM = 70
 
 export function friendly(key: FriendlyKey, r: RunResult): Friendly | null {
   const km = r.summary.key_metrics
+  if (key === 'cost_usd' && km?.exceeds_reticle)
+    return { label: 'Silicon cost per working chip', value: 'can’t be made', tone: 'bad', compare: 'one die can’t be bigger than the scanner’s field (~858 mm²)' }
+  if (key === 'stack_yield_pct' && km?.exceeds_reticle)
+    return { label: 'Working out of 100 (yield)', value: '—', tone: 'bad', compare: 'too big to manufacture as one die' }
   const v = km?.[key]
   if (v === null || v === undefined) return null
   switch (key) {
@@ -43,8 +47,19 @@ export function friendly(key: FriendlyKey, r: RunResult): Friendly | null {
         compare: v < 5 ? 'within the usual 5% budget' : 'over budget: logic slows down or errs',
       }
     case 'energy_pJ_bit': {
-      const e2 = metricValue(r, 'interconnect', 'Energy per bit moved (2D)')
+      const e2 = km?.energy_2d_pJ_bit ?? metricValue(r, 'interconnect', 'Energy per bit moved (2D)')
       const save = e2 ? 1 - v / e2 : 0
+      if (save < -0.005)
+        return {
+          label: (
+            <>
+              Energy to move a bit (<Term id="pjbit">pJ/bit</Term>)
+            </>
+          ),
+          value: `${v.toFixed(2)} pJ`,
+          tone: save < -0.25 ? 'bad' : 'warn',
+          compare: `${(-save * 100).toFixed(0)}% MORE than one big die: data has to hop between chiplets`,
+        }
       return {
         label: (
           <>
@@ -91,16 +106,21 @@ export function friendly(key: FriendlyKey, r: RunResult): Friendly | null {
       }
     }
     case 'stack_yield_pct':
+    {
+      const labels = dimension(r, 'yield')?.metrics.map((m) => m.label) ?? []
+      const tiers = dimension(r, 'interconnect')?.metrics.find((m) => m.label === 'Active tiers')?.value
+      const what = labels.includes('Chiplet area') ? 'Packages' : tiers === 1 ? 'Dies' : 'Stacks'
       return {
         label: (
           <>
-            Stacks that work (<Term id="yield">yield</Term>)
+            {what} that work (<Term id="yield">yield</Term>)
           </>
         ),
         value: `${v.toFixed(0)} / 100`,
         tone: v >= 90 ? 'good' : v >= 70 ? 'warn' : 'bad',
-        compare: 'assembled stacks that pass test',
+        compare: what === 'Dies' ? 'one defect anywhere kills the whole die' : what === 'Packages' ? 'tested chiplets, assembled on the interposer' : 'assembled stacks that pass test',
       }
+    }
     case 'cost_usd': {
       const flat = metricValue(r, 'yield', '2D equivalent cost per good die')
       return {

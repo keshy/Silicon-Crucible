@@ -18,6 +18,7 @@ import uuid
 from urllib.parse import urlparse
 
 import httpx
+from pathlib import Path
 
 from . import providers as prov
 from .store import Store
@@ -151,6 +152,30 @@ TOOLS = [
         },
     },
     {
+        "name": "get_industry_landscape",
+        "description": (
+            "Curated, sourced snapshot of what the semiconductor industry is doing: improvement levers (transistors, backside power, "
+            "High-NA EUV, chiplets/2.5D, 3D stacking, HBM, glass substrates, co-packaged optics, cooling, wafer-scale), reference "
+            "architectures (Intel 14A/18A, TSMC A14/A16/N2) and shipped products. Optional topic keyword filters it. Use this for any "
+            "real-world/industry question and quote its sources; don't invent roadmap facts."
+        ),
+        "parameters": {"type": "object", "properties": {"topic": {"type": "string"}}},
+    },
+    {
+        "name": "propose_learn_setup",
+        "description": (
+            "PROPOSE Learn-mode sandbox settings so the user can try an idea in the simulator (they click to apply). knobs keys: "
+            "tiers 1-12 (amount of logic in ~100 mm² pieces), power_W 1-60 (per piece), arch stack|chiplets|monolithic, "
+            "node n3|n2|a14, power_side front|back, cooling passive|laptop|desktop|liquid|jet, paste basic|metal, lid copper|diamond, "
+            "bond hybrid|bumps, stagger bool, power_vias sparse|normal|dense, board organic|glass, process new|maturing|mature, kgd bool."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {"knobs": {"type": "object"}, "label": {"type": "string"}, "rationale": {"type": "string"}},
+            "required": ["knobs", "label"],
+        },
+    },
+    {
         "name": "search_research",
         "description": "Search literature for new findings.",
         "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
@@ -189,6 +214,36 @@ The user is a SOFTWARE ENGINEER who is new to hardware. Teach like a great senio
 - If they are in a lesson, help them reason toward the challenge rather than giving the answer outright unless they ask."""
 
 ENGINEER_GUIDE = "\nThe user wants engineer-level detail: be precise and quantitative; jargon is fine."
+
+IDEA_GUIDE = """
+The user is proposing their OWN idea for making chips better. Be an encouraging, honest design reviewer:
+1. Restate the idea in one line and name which lever(s) it touches (call get_industry_landscape with a topic).
+2. Say who is already doing something like it in the real world (cite the landscape sources), or why it's hard/unsolved.
+3. Give the physics trade-offs in plain language: what it helps, what it hurts (heat, power delivery, data movement, stress, cost).
+4. If the simulator can approximate it, call propose_learn_setup with knob settings and say what to watch. If it can't, say so
+   and which part of the model is missing.
+Do not dismiss ideas; the industry's best ideas sounded odd at first. Keep it under ~220 words."""
+
+LANDSCAPE_PATH = Path(__file__).parent / "data" / "landscape.json"
+
+
+def load_landscape() -> dict:
+    try:
+        return json.loads(LANDSCAPE_PATH.read_text())
+    except FileNotFoundError:
+        return {"levers": [], "reference_archs": [], "products": []}
+
+
+def landscape_matches(q: str, data: dict | None = None) -> list[dict]:
+    data = data or load_landscape()
+    q = q.lower()
+    hits = []
+    for item in [*data.get("levers", []), *data.get("reference_archs", []), *data.get("products", [])]:
+        words = [item.get("name", ""), item.get("id", ""), *item.get("keywords", [])]
+        score = sum(1 for w in words if w and re.search(rf"(?<![a-z0-9]){re.escape(w.lower())}s?(?![a-z0-9])", q))
+        if score:
+            hits.append((score, item))
+    return [h for _, h in sorted(hits, key=lambda x: -x[0])]
 
 
 class Assistant:
@@ -455,6 +510,34 @@ class Assistant:
         rec = self.store.add_material_version(data, f"assistant proposal: {citation}", "assistant", status="proposed")
         return {"proposed": {"id": rec["id"], "version": rec["version"]}, "status": "in review queue"}
 
+    def t_get_industry_landscape(self, topic=None):
+        data = load_landscape()
+        if topic:
+            hits = landscape_matches(topic, data)
+            if hits:
+                return {"as_of": data.get("as_of"), "disclaimer": data.get("disclaimer"), "matches": hits[:5]}
+        return {
+            "as_of": data.get("as_of"),
+            "disclaimer": data.get("disclaimer"),
+            "levers": [{k: l.get(k) for k in ("id", "name", "layer", "one_liner", "status")} for l in data.get("levers", [])],
+            "reference_archs": [{k: r.get(k) for k in ("id", "name", "vendor", "summary")} for r in data.get("reference_archs", [])],
+            "products": [{k: r.get(k) for k in ("id", "name", "summary")} for r in data.get("products", [])],
+            "hint": "Call again with a topic (e.g. 'backside power', 'A14', 'CoWoS') for details and sources.",
+        }
+
+    def t_propose_learn_setup(self, knobs, label, rationale=""):
+        from .learn import DEFAULT_KNOBS, design_from_knobs
+        from .schema import Design
+
+        unknown = sorted(set(knobs) - set(DEFAULT_KNOBS))
+        if unknown:
+            raise ValueError(f"unknown knobs {unknown}; valid: {sorted(DEFAULT_KNOBS)}")
+        Design.model_validate(design_from_knobs(knobs))
+        return {
+            "proposal": {"type": "learn_setup", "knobs": {**DEFAULT_KNOBS, **knobs}, "label": label, "rationale": rationale},
+            "status": "shown to the user as a 'Try it' button",
+        }
+
     def t_search_research(self, query):
         return {"error": "Research intelligence (literature monitoring) is a Phase 3 capability and is not available yet.", "query": query}
 
@@ -511,11 +594,17 @@ class Assistant:
 
     @staticmethod
     def _system(context: dict) -> str:
-        return SYSTEM_PROMPT + (ENGINEER_GUIDE if context.get("level") == "engineer" else BEGINNER_GUIDE)
+        out = SYSTEM_PROMPT + (ENGINEER_GUIDE if context.get("level") == "engineer" else BEGINNER_GUIDE)
+        if context.get("page") == "ideas":
+            out += IDEA_GUIDE
+        if context.get("mode") == "learn":
+            out += ("\nIn Learn mode, to let the user try something, use propose_learn_setup (not run_simulation). "
+                    "For real-world questions use get_industry_landscape and cite its sources.")
+        return out
 
     @staticmethod
     def _context_line(context: dict) -> str:
-        keys = ("mode", "lesson", "challenge", "knobs", "tab", "design_id", "run_id", "experiment_id", "layer_id", "dimension", "overlay", "level")
+        keys = ("mode", "page", "lesson", "challenge", "knobs", "tab", "design_id", "run_id", "experiment_id", "layer_id", "dimension", "overlay", "level")
         return "Screen context: " + json.dumps({k: context.get(k) for k in keys if context.get(k)})
 
     def _chat_cli(self, messages, context, s) -> dict:
@@ -599,6 +688,22 @@ class Assistant:
             reply = tool("explain_physics", topic=topic)["text"]
             return self._out(reply, calls, proposals)
 
+        page = context.get("page")
+        industry = re.search(r"intel|tsmc|samsung|nvidia|amd|industry|real world|real-world|roadmap|today|14a|a14|18a|a16|\bn2\b|who (is|are)|idea|what if|could we|what else", q)
+        if page in ("landscape", "realworld", "ideas") or industry:
+            hits = landscape_matches(q)
+            if hits:
+                calls.append({"tool": "get_industry_landscape", "args": {"topic": q[:80]}})
+                return self._out(self._narrate_landscape(hits[:2], page == "ideas", proposals), calls, proposals)
+            if page == "ideas":
+                return self._out(
+                    "I couldn't match that idea to anything in the lab's industry catalogue, so I can't judge it offline. "
+                    "Switch the assistant to Claude Code or Codex for an open-ended review, or describe it in terms of heat, "
+                    "power delivery, data movement, stacking, packaging or cooling.",
+                    calls,
+                    proposals,
+                )
+
         dim_id = context.get("dimension") if re.search(r"this (dimension|card|metric)|explain this|what does this mean", q) else None
         dim_id = dim_id or next((d for d, pat in DIMENSION_INTENTS if re.search(pat, q)), None)
         if dim_id and run_id:
@@ -663,6 +768,30 @@ class Assistant:
             if proposals:
                     reply += "\n\n**Proposed what-if runs** (approve to run):\n" + "\n".join(f"- {p['label']}: {p['rationale']}" for p in proposals)
         return self._out(reply, calls, proposals)
+
+    def _narrate_landscape(self, hits: list[dict], idea: bool, proposals: list[dict]) -> str:
+        parts = []
+        for h in hits:
+            lines = [f"**{h['name']}**" + (f" ({h['status']})" if h.get("status") else "") + f": {h.get('one_liner') or h.get('summary', '')}"]
+            if h.get("problem"):
+                lines.append(f"- *Problem it solves:* {h['problem']}")
+            for ex in h.get("examples", [])[:3]:
+                lines.append(f"- {ex['who']}: {ex['what']}" + (f" ([source]({ex['url']}))" if ex.get("url") else ""))
+            for c in h.get("claims", [])[:4]:
+                lines.append(f"- {c['metric']}: {c['value']}" + (f" vs {c['vs']}" if c.get("vs") else "") + (f" ([source]({c['url']}))" if c.get("url") else ""))
+            if h.get("tradeoffs"):
+                lines.append("- *Trade-offs:* " + "; ".join(h["tradeoffs"][:3]))
+            parts.append("\n".join(lines))
+            if h.get("try") and h["try"].get("knobs"):
+                try:
+                    out = self.call_tool("propose_learn_setup", {"knobs": h["try"]["knobs"], "label": f"Try: {h['name']}", "rationale": h["try"].get("note", "")}, "offline")
+                    if "proposal" in out:
+                        proposals.append(out["proposal"])
+                except Exception:  # noqa: BLE001
+                    pass
+        head = "Here's the closest match in the lab's industry catalogue:" if idea else ""
+        tail = "\n\n_Built-in analyst: catalogue lookup only. Switch to Claude Code or Codex for a real review of your idea._" if idea else ""
+        return (head + "\n\n" if head else "") + "\n\n".join(parts) + tail
 
     @staticmethod
     def _narrate_dimension(d: dict) -> str:
