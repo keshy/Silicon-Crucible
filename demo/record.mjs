@@ -281,15 +281,120 @@ const SCENES = {
       await scroll('.landscape', 300, 30)
     },
   },
+  // ~75 s cut for social feeds (demo/narration-short.tsv)
+  's1-intro': {
+    setup: async ({ lesson, settle }) => {
+      await lesson('inside a chip')
+      await settle(1200)
+    },
+    play: async ({ at, orbit }) => {
+      await at(1)
+      await orbit(-170, 10)
+      await at(6.5)
+      await orbit(120, -15)
+    },
+  },
+  's2-arch': {
+    setup: async ({ lesson, settle, choose, p, knob }) => {
+      await lesson('One big chip')
+      await settle()
+      await knob('Amount of logic').locator('input').fill('12')
+      await choose('How to build it', 'One big die')
+      await p.locator('.learn .view-toolbar button:has-text("realistic")').click()
+      await settle(1200)
+    },
+    play: async ({ at, choose, settle, hover, p }) => {
+      await at(3.6)
+      await hover(p.locator('.learn-strip .gauge').nth(1))
+      await at(6.6)
+      await choose('How to build it', 'Chiplets')
+      await settle(200)
+      await at(9.6)
+      await hover(p.locator('.challenge'))
+      await at(13.2)
+      await p.locator('.learn .view-toolbar button:has-text("temperature")').click()
+      await choose('How to build it', 'Stacked')
+      await settle(200)
+      await hover(p.locator('.learn-strip .gauge').first())
+    },
+  },
+  's3-landscape': {
+    setup: async ({ p }) => {
+      await p.locator('.lesson-item:has-text("The big picture")').click()
+      await p.waitForSelector('.lever')
+      await p.waitForTimeout(500)
+    },
+    play: async ({ at, scroll, click, p }) => {
+      await at(1.5)
+      await scroll('.landscape', 420, 16)
+      await at(5)
+      await click(p.locator('.lever-head:has-text("Co-packaged")'))
+      await p.waitForTimeout(250)
+      await p.locator('.lever.open').scrollIntoViewIfNeeded()
+    },
+  },
+  's4-realworld': {
+    setup: async ({ p }) => {
+      await p.locator('.lesson-item:has-text("14A vs A14")').click()
+      await p.waitForSelector('.ref')
+      await p.waitForTimeout(500)
+    },
+    play: async ({ at, hover, p }) => {
+      await at(1)
+      await hover(p.locator('.tbl.compare th:has-text("Intel 14A")'))
+      await at(2.6)
+      await hover(p.locator('.tbl.compare th:has-text("TSMC A14")'))
+      await at(7.9)
+      await hover(p.locator('.tbl.compare tr:has-text("Backside")'))
+      await at(9.9)
+      await hover(p.locator('.tbl.compare tr:has-text("High-NA")'))
+      await at(12.4)
+      await hover(p.locator('.tbl.compare tr:has-text("High-NA") td').nth(2))
+    },
+  },
+  's5-ideas': {
+    setup: async ({ p }) => {
+      await p.locator('.lesson-item:has-text("Your ideas")').click()
+      await p.waitForSelector('.idea-box')
+      await p.locator('.idea-box textarea').fill('What if we put thin cooling layers between stacked chips?')
+      await p.waitForTimeout(300)
+    },
+    play: async ({ at, click, settle, p }) => {
+      await at(0.5)
+      await click(p.locator('button:has-text("Review my idea")'))
+      await p.waitForSelector('.proposal')
+      await at(6.2)
+      const btn = p.locator('.proposal button:has-text("Try it in the sandbox")').first()
+      await btn.scrollIntoViewIfNeeded()
+      await click(btn)
+      await p.waitForTimeout(400)
+      await p.keyboard.press('Escape')
+      await settle(200)
+    },
+  },
+  's6-close': {
+    setup: async ({ lesson, settle, choose, p, knob }) => {
+      await lesson('One big chip')
+      await settle()
+      await knob('Amount of logic').locator('input').fill('12')
+      await choose('How to build it', 'Chiplets')
+      await p.locator('.learn .view-toolbar button:has-text("realistic")').click()
+      await settle(1200)
+    },
+    play: async ({ at, orbit }) => {
+      await at(0.8)
+      await orbit(-240, 15)
+    },
+  },
 }
 
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--hide-scrollbars'] })
 const providers = await (await fetch(new globalThis.URL('/api/assistant/providers', URL))).json()
 
-for (const [id, scene] of Object.entries(SCENES)) {
+for (const [id, dur] of Object.entries(durations)) {
   if (only.length && !only.includes(id)) continue
-  const dur = durations[id]
-  if (!dur) throw new Error(`no narration duration for ${id}`)
+  const scene = SCENES[id]
+  if (!scene) throw new Error(`no scene script for ${id}`)
   const ctx = await b.newContext({ viewport: { width: W, height: H }, recordVideo: { dir: `${BUILD}/raw`, size: { width: W, height: H } } })
   const start = Date.now()
   const p = await ctx.newPage()

@@ -41,7 +41,9 @@ Switch to **🔬 Lab** for the full workbench. Its results now open with an *At 
 
 ## Demo video
 
-`demo/build.sh` records a narrated walkthrough to `demo/future-silicon-lab.mp4`. It needs the lab running on port 8765, Google Chrome, ffmpeg and an ElevenLabs API key (`ELEVENLABS_API_KEY`, or a file named by `ELEVENLABS_KEY_FILE`). The narration for each scene is in `demo/narration.tsv`, and the browser actions for each scene are in `demo/record.mjs`. `demo/screens.mjs` captures high-resolution stills. The recording shows the built-in analyst, so no design data is sent to a cloud model.
+`demo/build.sh` records a narrated walkthrough (`demo/future-silicon-lab.mp4`, about 3.5 minutes). `CUT=short demo/build.sh` records a cut of about 75 seconds for social feeds (`demo/future-silicon-lab-short.mp4`). Each build also writes an `.srt` caption file, timed from the ElevenLabs word timings, and a `-captioned.mp4` copy with light captions burned in.
+
+The build needs the lab running on port 8765, Google Chrome, ffmpeg and an ElevenLabs API key (`ELEVENLABS_API_KEY`, or a file named by `ELEVENLABS_KEY_FILE`). Narration is in `demo/narration.tsv` and `demo/narration-short.tsv`, and the browser actions for each scene are in `demo/record.mjs`. `demo/screens.mjs` captures high-resolution stills. The recording shows the built-in analyst, so no design data is sent to a cloud model.
 
 ## What you can do in the Lab
 

@@ -1,0 +1,6 @@
+s1-intro	This is Future Silicon Lab: a hands-on sandbox for software engineers who want to understand how modern chips are really built. Every control runs a real physics solver.
+s2-arch	Say you need twelve hundred square millimeters of logic. As one big die, it can't even be printed. As chiplets, like NVIDIA Blackwell, it's buildable and cool, but moving data between them costs energy. Stack it in 3D, and data moves cheaply, but the heat has nowhere to go.
+s3-landscape	Stacking is just one lever. The big picture maps twelve that the industry is pulling right now, each with real examples and sources.
+s4-realworld	Here's Intel fourteen-A next to TSMC A-fourteen. Same twenty twenty-eight target, different bets. Intel adds backside power and High-NA lithography at once. TSMC holds both back.
+s5-ideas	Then pitch your own idea. The tutor maps it to real work in the industry, weighs the trade-offs, and loads a version into the simulator.
+s6-close	Future Silicon Lab. Learn how chips are really built, one trade-off at a time. The link is in the post.

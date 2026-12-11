@@ -1,0 +1,131 @@
+1
+00:00:00,400 --> 00:00:02,261
+This is Future Silicon Lab:
+
+2
+00:00:02,281 --> 00:00:04,165
+a hands-on sandbox for software
+
+3
+00:00:04,185 --> 00:00:06,173
+engineers who want to understand
+
+4
+00:00:06,193 --> 00:00:08,154
+how modern chips are really built.
+
+5
+00:00:08,457 --> 00:00:09,680
+Every control runs a
+
+6
+00:00:09,700 --> 00:00:11,335
+real physics solver.
+
+7
+00:00:12,235 --> 00:00:15,426
+Say you need 1,200 mm² of logic.
+
+8
+00:00:15,509 --> 00:00:17,219
+As one big die, it can't
+
+9
+00:00:17,239 --> 00:00:18,479
+even be printed.
+
+10
+00:00:18,504 --> 00:00:21,027
+As chiplets, like NVIDIA Blackwell,
+
+11
+00:00:21,047 --> 00:00:22,409
+it's buildable and cool,
+
+12
+00:00:22,429 --> 00:00:23,720
+but moving data between
+
+13
+00:00:23,740 --> 00:00:25,260
+them costs energy.
+
+14
+00:00:25,343 --> 00:00:28,167
+Stack it in 3D, and data moves cheaply,
+
+15
+00:00:28,187 --> 00:00:30,321
+but the heat has nowhere to go.
+
+16
+00:00:31,221 --> 00:00:33,274
+Stacking is just one lever.
+
+17
+00:00:33,578 --> 00:00:35,195
+The big picture maps twelve that
+
+18
+00:00:35,215 --> 00:00:37,087
+the industry is pulling right now,
+
+19
+00:00:37,107 --> 00:00:39,694
+each with real examples and sources.
+
+20
+00:00:40,595 --> 00:00:44,877
+Here's Intel 14A next to TSMC A14.
+
+21
+00:00:44,902 --> 00:00:47,896
+Same 2028 target, different bets.
+
+22
+00:00:48,107 --> 00:00:50,072
+Intel adds backside power and
+
+23
+00:00:50,092 --> 00:00:52,168
+High-NA lithography at once.
+
+24
+00:00:52,565 --> 00:00:54,873
+TSMC holds both back.
+
+25
+00:00:55,773 --> 00:00:57,652
+Then pitch your own idea.
+
+26
+00:00:57,863 --> 00:00:59,248
+The tutor maps it to real
+
+27
+00:00:59,268 --> 00:01:00,583
+work in the industry,
+
+28
+00:01:00,603 --> 00:01:01,837
+weighs the trade-offs,
+
+29
+00:01:01,857 --> 00:01:04,386
+and loads a version into the simulator.
+
+30
+00:01:05,286 --> 00:01:07,026
+Future Silicon Lab.
+
+31
+00:01:07,167 --> 00:01:08,853
+Learn how chips are really built,
+
+32
+00:01:08,873 --> 00:01:10,532
+one trade-off at a time.
+
+33
+00:01:10,673 --> 00:01:12,366
+The link is in the post.
