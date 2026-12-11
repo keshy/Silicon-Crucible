@@ -39,6 +39,10 @@ The controls (amount of logic, how to build it, transistor generation, power del
 
 Switch to **🔬 Lab** for the full workbench. Its results now open with an *At a glance* strip, with engineering detail folded away.
 
+## Demo video
+
+`demo/build.sh` records a narrated walkthrough to `demo/future-silicon-lab.mp4`. It needs the lab running on port 8765, Google Chrome, ffmpeg and an ElevenLabs API key (`ELEVENLABS_API_KEY`, or a file named by `ELEVENLABS_KEY_FILE`). The narration for each scene is in `demo/narration.tsv`, and the browser actions for each scene are in `demo/record.mjs`. `demo/screens.mjs` captures high-resolution stills. The recording shows the built-in analyst, so no design data is sent to a cloud model.
+
 ## What you can do in the Lab
 
 - **Design** a layer stack in the left panel: dies, BEOL, bonds, TIM, lid, substrate. Each layer has a material, thickness, uniform power, rectangular heat sources and material regions. Cooling boundaries, mesh and solver settings are on the second tab. The design is validated and autosaved as you edit.

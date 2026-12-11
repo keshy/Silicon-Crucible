@@ -5,3 +5,9 @@ __pycache__/
 .pytest_cache/
 *.sqlite*
 .DS_Store
+demo/build/
+demo/.eleven.labs
+demo/*.mp4
+demo/build/
+demo/.eleven.labs
+demo/*.mp4
