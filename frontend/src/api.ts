@@ -306,6 +306,8 @@ export const api = {
   audit: () => req<{ id: number; at: number; provider: string; tool: string; args: unknown; summary: string }[]>('GET', '/api/audit'),
   learnSimulate: (knobs: Record<string, unknown>) => req<{ run: RunFull; knobs: Record<string, unknown> }>('POST', '/api/learn/simulate', { knobs }),
   landscape: () => req<Landscape>('GET', '/api/learn/landscape'),
+  rackCatalogue: () => req<RackCatalogue>('GET', '/api/learn/rack'),
+  rack: (config: RackConfig, chip_knobs?: Record<string, unknown>) => req<RackResult>('POST', '/api/learn/rack', { config, chip_knobs }),
   learnToDesign: (knobs: Record<string, unknown>, name: string) => req<DesignRecord>('POST', '/api/learn/to-design', { knobs, name }),
   solvers: () => req<{ id: string; version: string; capabilities: Record<string, string[]> }[]>('GET', '/api/solvers'),
 }
@@ -323,6 +325,7 @@ export type Lever = {
   tradeoffs: string[]
   in_lab: string
   lesson?: string
+  page?: string
   try?: { knobs: Record<string, unknown>; note: string }
 }
 export type RefArch = {
@@ -349,3 +352,54 @@ export type Landscape = {
   compare: { row: string; intel_14a: string; tsmc_a14: string }[]
   products: { id: string; name: string; summary: string; levers: string[]; url: string }[]
 }
+
+export type RackSlot = { accel: string; count: number }
+export type RackConfig = {
+  topology: 'scaleout' | 'scaleup' | 'pcie'
+  primary: RackSlot
+  secondary?: RackSlot
+  workload: 'agentic' | 'big' | 'finetune'
+  small_share?: number
+  routing?: boolean
+}
+export type RackAccel = { label: string; vendor: string; family: string; tdp_W: number; mem_GB: number; bw_TBps: number; fp8_TFLOPS: number; src?: string }
+export type RackReference = {
+  id: string
+  name: string
+  topology: RackConfig['topology']
+  example: string
+  one_liner: string
+  strengths: string[]
+  catch: string[]
+  claims?: { what: string; url: string; flag?: string }[]
+  config: RackConfig
+}
+export type RackCatalogue = {
+  as_of: string
+  accelerators: Record<string, RackAccel>
+  topologies: Record<string, { label: string; short: string; max_accels?: number; per_server: number }>
+  workloads: Record<string, { label?: string } & Record<string, unknown>>
+  references?: RackReference[]
+  ladder?: { what: string; pJ_bit: number; range?: string; url?: string; flag?: string }[]
+  compare?: { row: string; scaleout: string; scaleup: string; pcie: string }[]
+  disclaimer?: string
+}
+export type RackRun = { accel: string; group: number; itl_ms: number; tok_s_per_card: number; comm_pct: number; link: string; bound: string }
+export type RackResult =
+  | { ok: false; errors: string[] }
+  | {
+      ok: true
+      topology: string
+      accelerators: { label: string; count: number; tdp_W: number }[]
+      servers: number
+      power_kW: { accelerators: number; host: number; network: number; cooling: number; it: number; facility: number }
+      host_tax_pct: number
+      cooling: { type: 'air' | 'liquid'; pue: number; racks: number; kW_per_rack: number }
+      perf:
+        | { kind: 'inference'; tokens_s: number; models: { model: string; share: number; runs_on: RackRun[] }[]; small_share_by_type: Record<string, number> | null }
+        | { kind: 'finetune'; tokens_s: number; step_s: number; comm_pct: number; link: string; idle: string[] }
+      tokens_per_kWh: number
+      usd_per_M_tokens_energy: number
+      notes: string[]
+      custom_chip?: { label: string; tdp_W: number; fp8_TFLOPS: number; mem_GB: number; bw_TBps: number; throttled: boolean; note: string }
+    }

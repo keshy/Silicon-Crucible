@@ -227,7 +227,7 @@ export default function App() {
   ].slice(0, 5)
   const learning = mode === 'learn'
   const screen: ScreenContext = learning && learnCtx
-    ? { tab: 'learn', mode: 'learn', page: learnCtx.page, lesson: learnCtx.lesson, challenge: learnCtx.challenge, knobs: learnCtx.knobs, design_id: null, run_id: learnCtx.run_id, experiment_id: null, layer_id: learnCtx.layer_id, dimension: null, overlay: learnCtx.overlay }
+    ? { tab: 'learn', mode: 'learn', page: learnCtx.page, rack: learnCtx.rack, rack_result: learnCtx.rack_result, lesson: learnCtx.lesson, challenge: learnCtx.challenge, knobs: learnCtx.knobs, design_id: null, run_id: learnCtx.run_id, experiment_id: null, layer_id: learnCtx.layer_id, dimension: null, overlay: learnCtx.overlay }
     : labScreen
   const contextLabel = learning && learnCtx ? learnCtx.label : labLabel
   const suggestions = learning && learnCtx ? learnCtx.suggestions.slice(0, 5) : labSuggestions

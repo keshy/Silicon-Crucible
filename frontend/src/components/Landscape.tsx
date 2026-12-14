@@ -12,6 +12,7 @@ type Props = {
   onLesson: (id: string) => void
   onAsk: (q: string) => void
   onIdea: (text: string) => void
+  onOpenRack?: () => void
 }
 
 const STATUS: Record<Lever['status'], string> = { shipping: 'Shipping', ramping: 'Ramping up', pilot: 'Pilot / qualifying', research: 'Research' }
@@ -39,7 +40,7 @@ function Example({ e }: { e: LandscapeExample }) {
   )
 }
 
-function LeverCard({ lever, open, onToggle, onTry, onLesson, onAsk }: { lever: Lever; open: boolean; onToggle: () => void } & Pick<Props, 'onTry' | 'onLesson' | 'onAsk'>) {
+function LeverCard({ lever, open, onToggle, onTry, onLesson, onAsk, onOpenRack }: { lever: Lever; open: boolean; onToggle: () => void } & Pick<Props, 'onTry' | 'onLesson' | 'onAsk' | 'onOpenRack'>) {
   const lesson = LESSONS.find((l) => l.id === lever.lesson)
   const simulated = lever.in_lab.startsWith('simulated')
   return (
@@ -82,6 +83,11 @@ function LeverCard({ lever, open, onToggle, onTry, onLesson, onAsk }: { lever: L
                 ▶ Try it in the sandbox
               </button>
             )}
+            {lever.page === 'rack' && onOpenRack && (
+              <button className="primary mini" onClick={onOpenRack}>
+                🏢 Explore it in Rack to run
+              </button>
+            )}
             {lesson && (
               <button className="mini" onClick={() => onLesson(lesson.id)}>
                 🎓 {lesson.kicker}: {lesson.title}
@@ -99,7 +105,7 @@ function LeverCard({ lever, open, onToggle, onTry, onLesson, onAsk }: { lever: L
   )
 }
 
-function Big({ data, onTry, onLesson, onAsk }: { data: LandscapeData } & Pick<Props, 'onTry' | 'onLesson' | 'onAsk'>) {
+function Big({ data, onTry, onLesson, onAsk, onOpenRack }: { data: LandscapeData } & Pick<Props, 'onTry' | 'onLesson' | 'onAsk' | 'onOpenRack'>) {
   const [open, setOpen] = useState<string | null>('bspdn')
   return (
     <>
@@ -109,7 +115,7 @@ function Big({ data, onTry, onLesson, onAsk }: { data: LandscapeData } & Pick<Pr
         <div className="lesson-story">
           <Rich
             text={
-              'Stacking chips vertically is just one lever. To get more compute per watt and per dollar, chipmakers are improving **every layer at once**: the transistor itself, how power reaches it, how it’s printed, how dies are combined, how data gets in and out, and how heat gets away.\n\n' +
+              'Stacking chips vertically is just one lever. To get more compute per watt and per dollar, chipmakers are improving **every layer at once**: the transistor itself, how power reaches it, how it’s printed, how dies are combined, how data gets in and out, how heat gets away, and how chips are assembled into racks.\n\n' +
               'Each card below is a real lever with real examples and sources. The ones marked 🧪 are in the simulator, so you can feel the trade-off yourself.'
             }
           />
@@ -125,7 +131,7 @@ function Big({ data, onTry, onLesson, onAsk }: { data: LandscapeData } & Pick<Pr
               <span className="muted"> · {layer.question}</span>
             </div>
             {levers.map((l) => (
-              <LeverCard key={l.id} lever={l} open={open === l.id} onToggle={() => setOpen(open === l.id ? null : l.id)} onTry={onTry} onLesson={onLesson} onAsk={onAsk} />
+              <LeverCard key={l.id} lever={l} open={open === l.id} onToggle={() => setOpen(open === l.id ? null : l.id)} onTry={onTry} onLesson={onLesson} onAsk={onAsk} onOpenRack={onOpenRack} />
             ))}
           </section>
         )
@@ -355,7 +361,7 @@ function Ideas({ onIdea }: Pick<Props, 'onIdea'>) {
   )
 }
 
-export function LandscapePage({ page, data, onTry, onLesson, onAsk, onIdea }: Props) {
+export function LandscapePage({ page, data, onTry, onLesson, onAsk, onIdea, onOpenRack }: Props) {
   return (
     <div className="landscape">
       <div className="landscape-inner">
@@ -366,7 +372,7 @@ export function LandscapePage({ page, data, onTry, onLesson, onAsk, onIdea }: Pr
         ) : page === 'realworld' ? (
           <RealWorld data={data} onTry={onTry} onAsk={onAsk} />
         ) : (
-          <Big data={data} onTry={onTry} onLesson={onLesson} onAsk={onAsk} />
+          <Big data={data} onTry={onTry} onLesson={onLesson} onAsk={onAsk} onOpenRack={onOpenRack} />
         )}
         {data && (
           <div className="disclaimer">

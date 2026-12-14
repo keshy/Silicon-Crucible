@@ -139,3 +139,17 @@ Feedback was that the course leaned too heavily on vertical stacking. It should 
 - **Course changes:** three new lessons (transistors, architecture, backside power), an open-ended final challenge that more than one architecture can pass, a free-build sandbox, and Explore pages (big picture, 14A vs A14, your ideas). Tests check that every new control moves its metrics in the taught direction and that the final challenge has more than one valid answer.
 
 Limits: CFET, High-NA lithography, HBM, 3D DRAM, co-packaged optics and panel-level packaging are explained but not simulated. The 14A and A14 presets are illustrative approximations built from public numbers, not process models.
+
+## Update: rack to run
+
+Feedback on the LinkedIn launch post pointed out that results depend on the whole system, not just the chip: people need to understand "rack to run" capabilities. The suggested example was I/ONX's Symphony SixtyFour, which puts heterogeneous accelerators behind one host with system-level orchestration.
+
+What was added:
+
+- **Rack to run page** (Explore). It compares three reference architectures as peers: a scale-out cluster, a GB200 NVL72 rack-scale domain, and I/ONX Symphony SixtyFour. Each has strengths, catches and vendor-labelled claims, and "Load this design" fills in the builder.
+- **System model** (`backend/fsl/rack.py`, `POST /api/learn/rack`). Inputs are a topology, up to two accelerator types (including the Learn-mode chip, converted using its power, node, area and temperature), a workload, and on/off routing. Outputs are tokens/s, tokens per kWh, energy cost per million tokens, power split into accelerators, hosts, network and cooling, host-tax %, cooling type and racks, and per-model time per token with link-wait share.
+- **Calibration.** Host, network, link and cooling numbers come from a sourced fact sheet: DGX H100 at 10.2 kW maximum, NVL72 at 120–132 kW, PCIe Gen5 switches at about 49 W, ConnectX-7 at about 25 W, Uptime 2025 PUE, and Llama 3.1 shapes. The model lands at about 62 kW for 8 × DGX H100, about 100 kW average for NVL72, and about 12 kW for 64 RNGD in one node, all within published ranges.
+- **Honest limits.** I/ONX does not publish fabric bandwidth, topology or latency, so the PCIe fabric is a Gen5 assumption. Its benchmark reports no power and no traffic between vendors. Routing between chips gives only a small gain for the chips modelled, and the page says so rather than overselling it.
+- **Catalogue.** A new "System & rack" layer covers scale-up domains, scale-out networks, cutting the host tax, and heterogeneous orchestration. Each links to the rack page.
+- **Tutor.** The rack configuration and a trimmed result are sent as screen context, with guidance to normalise by work (tokens per kWh) and to label vendor claims.
+

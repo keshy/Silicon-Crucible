@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Landscape, Material, RunFull } from '../api'
 import { api } from '../api'
 import { LEARN, visualKind } from '../learn'
@@ -7,11 +7,16 @@ import { OVERLAYS, overlayRange, type Overlay } from '../overlay'
 import { ChipView, ColorLegend } from './ChipView'
 import { FriendlyMetrics, HeatPath } from './FriendlyMetrics'
 import { Rich } from './Glossary'
-import { LandscapePage, type Page } from './Landscape'
+import { LandscapePage, type Page as InfoPage } from './Landscape'
+import { RackPage } from './RackPage'
+
+type Page = InfoPage | 'rack'
 
 export type LearnContext = {
   mode: 'learn'
   page: string
+  rack?: string
+  rack_result?: unknown
   lesson: string
   challenge: string
   knobs: Knobs
@@ -34,6 +39,7 @@ type Props = {
 const PAGES: { id: Page; icon: string; title: string; sub: string }[] = [
   { id: 'landscape', icon: '🗺', title: 'The big picture', sub: 'Every lever chipmakers pull' },
   { id: 'realworld', icon: '🏭', title: 'Real world: 14A vs A14', sub: 'Intel and TSMC’s next node' },
+  { id: 'rack', icon: '🏢', title: 'Rack to run', sub: 'From your chip to a system' },
   { id: 'ideas', icon: '💡', title: 'Your ideas', sub: 'Pitch one, get a review' },
 ]
 const SANDBOX = LESSONS.findIndex((l) => l.sandbox)
@@ -63,10 +69,13 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate, try
   const [page, setPage] = useState<Page | null>(null)
   const [landscape, setLandscape] = useState<Landscape | null>(null)
   const [tryLabel, setTryLabel] = useState<string | null>(null)
+  const [chipKnobs, setChipKnobs] = useState<Knobs>({ ...DEFAULT_KNOBS, ...lesson.start })
+  const [rackCtx, setRackCtx] = useState<{ summary: string; result: unknown } | null>(null)
+  const onRackContext = useCallback((summary: string, result: unknown) => setRackCtx({ summary, result }), [])
   const reqId = useRef(0)
 
   useEffect(() => {
-    if (page && page !== 'ideas' && !landscape) api.landscape().then(setLandscape, (e) => setErr((e as Error).message))
+    if (page && page !== 'ideas' && page !== 'rack' && !landscape) api.landscape().then(setLandscape, (e) => setErr((e as Error).message))
   }, [page, landscape])
 
   const goto = (i: number) => {
@@ -115,6 +124,11 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate, try
     return () => clearTimeout(t)
   }, [knobs])
 
+  const openPage = (id: Page) => {
+    if (!page) setChipKnobs(knobs)
+    setPage(id)
+  }
+
   const result = run?.result ?? null
   const design = run?.design_snapshot ?? null
   const checks = useMemo(
@@ -156,8 +170,11 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate, try
         run_id: null,
         layer_id: null,
         overlay: effOverlay,
+        ...(pg.id === 'rack' && rackCtx ? { rack: rackCtx.summary, rack_result: rackCtx.result } : {}),
         suggestions:
-          pg.id === 'realworld'
+          pg.id === 'rack'
+            ? ['What is the “host tax” and why does it matter?', 'When does a rack-scale NVLink domain beat a PCIe fabric?', 'Why does heterogeneous orchestration help agentic workloads?']
+            : pg.id === 'realworld'
             ? ['What’s the difference between Intel 14A and TSMC A14?', 'Why is TSMC skipping High-NA EUV for A14?', 'What does backside power actually buy you?']
             : pg.id === 'ideas'
               ? ['What could replace copper wires between chips?', 'Is liquid cooling inside the chip a real thing?', 'What are the wildest ideas being researched right now?']
@@ -178,7 +195,7 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate, try
       suggestions: [...(selLayer ? [`What does the “${selLayer.name}” do?`] : []), ...lesson.ask, 'Give me a hint for this challenge'],
       label: ['Learn', `${lesson.kicker}`, `${knobs.tiers} chip${knobs.tiers > 1 ? 's' : ''}`, selLayer ? `“${selLayer.name}”` : '', effOverlay !== 'material' ? `${OVERLAYS.find((o) => o.id === effOverlay)!.label} view` : ''],
     })
-  }, [lesson, knobs, run?.id, layerId, effOverlay, selLayer, onContext, page])
+  }, [lesson, knobs, run?.id, layerId, effOverlay, selLayer, onContext, page, rackCtx])
 
   const doneCount = done.filter((id) => GRADED.some((l) => l.id === id)).length
   const set = <K extends KnobId>(k: K, v: Knobs[K]) => setKnobs((s) => ({ ...s, [k]: v }))
@@ -209,7 +226,7 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate, try
         )}
         <div className="nav-group">Explore</div>
         {PAGES.map((pg) => (
-          <button key={pg.id} className={`lesson-item ${page === pg.id ? 'on' : ''}`} onClick={() => setPage(pg.id)}>
+          <button key={pg.id} className={`lesson-item ${page === pg.id ? 'on' : ''}`} onClick={() => openPage(pg.id)}>
             <span className="lesson-dot">{pg.icon}</span>
             <span>
               <span className="lesson-kicker">{pg.sub}</span>
@@ -227,7 +244,8 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate, try
         <div className="muted small nav-foot">Physics, power, stress and cost come from the same models as the Lab, on a faster, coarser grid.</div>
       </nav>
 
-      {page && (
+      {page === 'rack' && <RackPage chipKnobs={chipKnobs} onAsk={onAsk} onContext={onRackContext} />}
+      {page && page !== 'rack' && (
         <LandscapePage
           key={page}
           page={page}
@@ -235,6 +253,7 @@ export function LearnMode({ active, materials, onAsk, onContext, onGraduate, try
           onTry={tryKnobs}
           onLesson={(id) => goto(Math.max(0, LESSONS.findIndex((l) => l.id === id)))}
           onAsk={onAsk}
+          onOpenRack={() => openPage('rack')}
           onIdea={(t) => onAsk(`My idea: ${t}\n\nPlease review it: which lever does it pull, who in industry is already trying something similar, what it helps and what it hurts, and whether I can approximate it in the sandbox.`)}
         />
       )}

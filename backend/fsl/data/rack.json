@@ -1,0 +1,427 @@
+{
+  "as_of": "2026-12",
+  "accelerators": {
+    "h100": {
+      "label": "NVIDIA H100 (SXM)",
+      "vendor": "NVIDIA",
+      "family": "gpu",
+      "tdp_W": 700,
+      "mem_GB": 80,
+      "bw_TBps": 3.35,
+      "fp8_TFLOPS": 1979,
+      "link": "nvlink4",
+      "link_group": 8,
+      "src": "https://www.nvidia.com/en-us/data-center/h100/"
+    },
+    "gb200": {
+      "label": "NVIDIA Blackwell (GB200, per GPU)",
+      "vendor": "NVIDIA",
+      "family": "gpu",
+      "tdp_W": 1200,
+      "mem_GB": 186,
+      "bw_TBps": 8.0,
+      "fp8_TFLOPS": 5000,
+      "link": "nvlink5",
+      "link_group": 72,
+      "src": "https://www.nvidia.com/en-us/data-center/gb200-nvl72/"
+    },
+    "mi300x": {
+      "label": "AMD Instinct MI300X",
+      "vendor": "AMD",
+      "family": "gpu",
+      "tdp_W": 750,
+      "mem_GB": 192,
+      "bw_TBps": 5.3,
+      "fp8_TFLOPS": 2615,
+      "link": "infinity",
+      "link_group": 8,
+      "src": "https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html"
+    },
+    "rngd": {
+      "label": "FuriosaAI RNGD (inference NPU)",
+      "vendor": "FuriosaAI",
+      "family": "npu",
+      "tdp_W": 180,
+      "mem_GB": 48,
+      "bw_TBps": 1.5,
+      "fp8_TFLOPS": 512,
+      "link": null,
+      "link_group": 1,
+      "src": "https://furiosa.ai/rngd",
+      "note": "Datasheet says 180 W; the Hot Chips 2024 paper says 150 W. We use 180 W."
+    }
+  },
+  "custom_chip": {
+    "mem_GB": 48,
+    "bw_TBps": 2.0,
+    "tflops_per_100mm2_n3": 240,
+    "tflops_per_W_n3": 3.2,
+    "board_overhead": 1.15,
+    "throttle_above_C": 100,
+    "throttle_factor": 0.7,
+    "note": "Assumes two HBM stacks (48 GB, 2 TB/s) and FP8 compute limited by both logic area (about 240 TFLOPS per 100 mm² at 3 nm) and power (about 3.2 TFLOPS per watt at 3 nm, improving with newer nodes). Power is your Learn-mode chip plus 15% for the board."
+  },
+  "links": {
+    "none": {
+      "label": "no link needed (fits on one chip)",
+      "GBps": 1000000000.0,
+      "latency_us": 0,
+      "pJ_bit": 0
+    },
+    "nvlink4": {
+      "label": "NVLink 4 (inside an 8-GPU server)",
+      "GBps": 450,
+      "latency_us": 0.9,
+      "pJ_bit": 5,
+      "src": "https://www.nvidia.com/en-us/data-center/h100/"
+    },
+    "nvlink5": {
+      "label": "NVLink 5 (72-GPU rack domain)",
+      "GBps": 900,
+      "latency_us": 0.8,
+      "pJ_bit": 5,
+      "src": "https://spcl.inf.ethz.ch/Publications/.pdf/shen-low-latency-nccl.pdf"
+    },
+    "infinity": {
+      "label": "AMD Infinity Fabric (8-GPU group)",
+      "GBps": 448,
+      "latency_us": 1.0,
+      "pJ_bit": 5,
+      "src": "https://www.amd.com/en/products/accelerators/instinct/mi300/platform.html"
+    },
+    "pcie5": {
+      "label": "PCIe Gen5 x16 fabric",
+      "GBps": 64,
+      "latency_us": 1.5,
+      "pJ_bit": 25,
+      "src": "https://pcisig.com/what-bit-rate-pcie-60-specification-how-does-it-compare-previous-generations-pcie-technology"
+    },
+    "network": {
+      "label": "400G InfiniBand/Ethernet between servers",
+      "GBps": 50,
+      "latency_us": 2.5,
+      "pJ_bit": 150,
+      "src": "https://www.cs.cit.tum.de/fileadmin/w00cfj/dis/papers/damon25_wake_up_call.pdf"
+    }
+  },
+  "topologies": {
+    "scaleout": {
+      "label": "Scale-out cluster",
+      "short": "8-accelerator servers joined by a network",
+      "per_server": 8,
+      "host_W_per_server": 2800,
+      "net_W_per_accel": 60,
+      "liquid_required": false,
+      "src": "https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html",
+      "basis": "DGX H100: 10.2 kW max, about 4.6 kW of it not GPUs; we use 2.8 kW average for CPUs, memory, storage, fans and NVSwitch. Network: a 400G NIC (~25 W) plus switch ports and optics (~35 W) per accelerator."
+    },
+    "scaleup": {
+      "label": "Rack-scale domain (NVL72-style)",
+      "short": "72 GPUs in one NVLink domain",
+      "per_server": 4,
+      "max_accels": 72,
+      "host_W_per_server": 1500,
+      "host_W_per_accel": 0,
+      "net_W_per_accel": 60,
+      "homogeneous": true,
+      "requires": [
+        "gb200"
+      ],
+      "liquid_required": true,
+      "src": "https://newsletter.semianalysis.com/p/gb200-hardware-architecture-and-component",
+      "basis": "Each 4-GPU tray carries 2 Grace CPUs, memory, NICs and fans (about 1.5 kW); NVSwitch trays and scale-out NICs about 60 W per GPU. Lands near the 120–132 kW published for a full rack."
+    },
+    "pcie": {
+      "label": "Single-node heterogeneous (Symphony-style)",
+      "short": "up to 64 mixed accelerators behind one host on a PCIe fabric",
+      "per_server": 64,
+      "max_accels": 64,
+      "host_W_per_server": 1200,
+      "host_W_per_accel": 20,
+      "net_W_per_accel": 8,
+      "net_W_fixed": 100,
+      "liquid_required": false,
+      "src": "https://www.broadcom.com/products/pcie-switches-retimers/expressfabric/gen5/pex89144",
+      "basis": "One dual-CPU head node (I/ONX says ~800 W; we use 1.2 kW), ~20 W per card for risers, power conversion and fans, and PCIe Gen5 switch chips (~49 W per 144 lanes)."
+    }
+  },
+  "models": {
+    "m8": {
+      "label": "8B model (Llama 3.1 8B-class)",
+      "params_B": 8,
+      "layers": 32,
+      "hidden": 4096,
+      "bytes_per_param": 1
+    },
+    "m70": {
+      "label": "70B model (Llama 3.1 70B-class)",
+      "params_B": 70,
+      "layers": 80,
+      "hidden": 8192,
+      "bytes_per_param": 1
+    },
+    "m405": {
+      "label": "405B model (Llama 3.1 405B-class)",
+      "params_B": 405,
+      "layers": 126,
+      "hidden": 16384,
+      "bytes_per_param": 1
+    }
+  },
+  "workloads": {
+    "batch": 64,
+    "agentic": {
+      "label": "Agentic inference mix",
+      "small_share": 0.7
+    },
+    "big": {
+      "label": "One very large model (405B)"
+    },
+    "finetune": {
+      "label": "Fine-tuning a 70B model",
+      "tokens_per_card_step": 16384,
+      "traffic_x_params": 3,
+      "exposed_fraction": 0.1
+    }
+  },
+  "efficiency": {
+    "mem_bw": 0.6,
+    "compute": 0.4,
+    "train_compute": 0.4,
+    "kv_headroom": 1.25,
+    "avg_power_fraction": 0.8
+  },
+  "cooling": {
+    "air_kW_per_rack": 40,
+    "liquid_kW_per_rack": 140,
+    "liquid_above_accel_W": 1000,
+    "pue_air": 1.45,
+    "pue_liquid": 1.3,
+    "usd_per_kWh": 0.1,
+    "src": "https://datacenter.uptimeinstitute.com/rs/711-RIA-145/images/2025.Annual.Survey.Report.pdf",
+    "basis": "Uptime 2025: average PUE 1.54, 1.48 for new sites. Liquid cooling helps a little more than PUE shows, because server fans count as IT load. Engineered air tops out near 40 kW per rack; NVL72 racks run 120–132 kW on liquid."
+  },
+  "models_src": "https://arxiv.org/abs/2407.21783",
+  "references": [
+    {
+      "id": "cluster",
+      "name": "Scale-out cluster",
+      "topology": "scaleout",
+      "example": "8 × HGX/DGX H100 servers",
+      "one_liner": "The classic recipe: 8-GPU servers, each with its own host computer, joined by a 400G InfiniBand or Ethernet network.",
+      "strengths": [
+        "Buy and grow one server at a time",
+        "Works with any vendor and standard air-cooled racks",
+        "Mature software (NCCL, Kubernetes, schedulers)"
+      ],
+      "catch": [
+        "Every 8 accelerators bring a full host: CPUs, memory, NICs, fans (the “host tax”)",
+        "Big models that span servers wait on the network, which is roughly 10× slower than NVLink",
+        "Mixing chip vendors means separate islands"
+      ],
+      "claims": [
+        {
+          "what": "DGX H100: 10.2 kW maximum per 8-GPU server, about 4.6 kW of it not GPUs (derived)",
+          "url": "https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html"
+        }
+      ],
+      "config": {
+        "topology": "scaleout",
+        "primary": {
+          "accel": "h100",
+          "count": 64
+        },
+        "workload": "agentic",
+        "small_share": 0.7,
+        "routing": false
+      }
+    },
+    {
+      "id": "nvl72",
+      "name": "Rack-scale domain",
+      "topology": "scaleup",
+      "example": "NVIDIA GB200 NVL72",
+      "one_liner": "72 Blackwell GPUs wired into one NVLink domain, so the whole rack behaves almost like one giant GPU.",
+      "strengths": [
+        "Huge models and training sync stay on the fast 1.8 TB/s NVLink fabric",
+        "Best performance per rack for frontier-scale work",
+        "Complete, vendor-integrated system"
+      ],
+      "catch": [
+        "About 120–132 kW per rack: liquid cooling and new power distribution are required",
+        "One vendor, all-or-nothing purchase",
+        "Overkill for many small agentic models"
+      ],
+      "claims": [
+        {
+          "what": "132 kW per rack (125–135 kW operating range)",
+          "url": "https://www.supermicro.com/datasheet/datasheet%5FSuperCluster%5FGB200%5FNVL72.pdf",
+          "flag": "vendor claim"
+        },
+        {
+          "what": "“Acts as a single massive GPU”, 1.8 TB/s NVLink per GPU",
+          "url": "https://www.nvidia.com/en-us/data-center/gb200-nvl72/",
+          "flag": "vendor claim"
+        }
+      ],
+      "config": {
+        "topology": "scaleup",
+        "primary": {
+          "accel": "gb200",
+          "count": 72
+        },
+        "workload": "agentic",
+        "small_share": 0.7,
+        "routing": false
+      }
+    },
+    {
+      "id": "symphony",
+      "name": "Single-node heterogeneous",
+      "topology": "pcie",
+      "example": "I/ONX Symphony SixtyFour",
+      "one_liner": "Up to 64 accelerators, possibly from different vendors, behind one host on a PCIe fabric, with software routing each job to the chip that suits it.",
+      "strengths": [
+        "One host instead of eight: far less host tax",
+        "Mix GPUs with low-power inference chips and route work between them",
+        "Air-coolable for many inference builds"
+      ],
+      "catch": [
+        "PCIe (64 GB/s each way) is much slower than NVLink, so large-model training sync suffers",
+        "Fabric bandwidth, switch topology and latency are not published",
+        "Newer and less proven at scale; relies on the vendor’s orchestration software"
+      ],
+      "claims": [
+        {
+          "what": "Up to 64 accelerators under one OS instance, “zero-hop”",
+          "url": "https://ionxhpc.com",
+          "flag": "vendor claim"
+        },
+        {
+          "what": "Recovers “the 30 kW host tax”; up to 75% lower power than a 64-device cluster",
+          "url": "https://www.ionxhpc.com/ionx-shatters-the-host-tax-new-symphony-sixtyfour-architecture-delivers-50-tco-savings-across-ai-inference-and-fine-tuning-lifecycle",
+          "flag": "vendor claim"
+        },
+        {
+          "what": "≈13.2 kW for 64 Furiosa cards vs ≈51.2 kW for an 8-node H100 cluster and ≈120 kW+ for NVL72",
+          "url": "https://ionxhpc.com",
+          "flag": "vendor claim"
+        },
+        {
+          "what": "Commissioned benchmark: 2–4% throughput loss with all cards busy, ≈45 ms per token; no power or cross-vendor traffic reported",
+          "url": "https://www.ionxhpc.com/blog/articles/breaking-the-scale-out-barrier-zero-degradation-ai-inference-optimization-on-a-32-plus-accelerator-single-server-node",
+          "flag": "vendor claim"
+        }
+      ],
+      "config": {
+        "topology": "pcie",
+        "primary": {
+          "accel": "mi300x",
+          "count": 16
+        },
+        "secondary": {
+          "accel": "rngd",
+          "count": 48
+        },
+        "workload": "agentic",
+        "small_share": 0.7,
+        "routing": true
+      }
+    }
+  ],
+  "ladder": [
+    {
+      "what": "Hybrid bonding (3D stack)",
+      "pJ_bit": 0.05,
+      "range": "0.01–0.05",
+      "url": "https://hc33.hotchips.org/assets/program/tutorials/2021%20HotChips%20TSMC%20Packaging%20Technologies%20for%20Chiplets%20and%203D_0819%20publish_public.pdf",
+      "flag": "vendor claim"
+    },
+    {
+      "what": "Wire on one die (per mm)",
+      "pJ_bit": 0.07,
+      "range": "≈0.07",
+      "url": "https://hps.ece.utexas.edu/yale75/dally_slides.pdf",
+      "flag": "derived"
+    },
+    {
+      "what": "Chiplet link in a package (UCIe)",
+      "pJ_bit": 0.5,
+      "range": "0.25–0.75",
+      "url": "https://www.uciexpress.org/_files/ugd/0c1418_b4744fe368c94e3e9c7eaa13ead632bf.pdf",
+      "flag": "target"
+    },
+    {
+      "what": "Chip-to-chip on a board (NVLink-C2C)",
+      "pJ_bit": 1.3,
+      "range": "1.3",
+      "url": "https://developer.nvidia.com/blog/nvidia-grace-hopper-superchip-architecture-in-depth/",
+      "flag": "vendor claim"
+    },
+    {
+      "what": "Reading HBM memory",
+      "pJ_bit": 3.9,
+      "range": "≈3.5–4",
+      "url": "https://passlab.github.io/mchpc/mchpc2019/presentations/MCHPC_Pawlowski_keynote.pdf"
+    },
+    {
+      "what": "PCIe Gen5 link (one end’s SerDes)",
+      "pJ_bit": 9,
+      "range": "7.6–11.4",
+      "url": "https://semiwiki.com/semiconductor-manufacturers/samsung-foundry/305345-low-power-high-performance-pcie-serdes-ip-for-samsung-silicon/"
+    },
+    {
+      "what": "Pluggable 800G optical module",
+      "pJ_bit": 19,
+      "range": "≈19",
+      "url": "https://docs.broadcom.com/doc/enabling-ai-infrastructure-davisson-briefing",
+      "flag": "vendor claim"
+    },
+    {
+      "what": "400G network card",
+      "pJ_bit": 62,
+      "range": "≈62",
+      "url": "https://networking-docs.nvidia.com/connectx7hw/specifications",
+      "flag": "derived"
+    }
+  ],
+  "compare": [
+    {
+      "row": "Example",
+      "scaleout": "8 × DGX H100",
+      "scaleup": "GB200 NVL72",
+      "pcie": "I/ONX Symphony SixtyFour"
+    },
+    {
+      "row": "Hosts per 64 accelerators",
+      "scaleout": "8",
+      "scaleup": "16 trays (CPU on every superchip)",
+      "pcie": "1"
+    },
+    {
+      "row": "Fastest link between chips",
+      "scaleout": "NVLink inside a server, 400G network between",
+      "scaleup": "NVLink across all 72 GPUs",
+      "pcie": "PCIe Gen5 fabric (likely; not published)"
+    },
+    {
+      "row": "Cooling",
+      "scaleout": "Air (≈40 kW engineered racks)",
+      "scaleup": "Liquid (≈120–132 kW per rack)",
+      "pcie": "Air for inference builds (vendor claim)"
+    },
+    {
+      "row": "Mix vendors?",
+      "scaleout": "Separate islands",
+      "scaleup": "No",
+      "pcie": "Yes, by design"
+    },
+    {
+      "row": "Best fit",
+      "scaleout": "General purpose, incremental growth",
+      "scaleup": "Frontier training and huge models",
+      "pcie": "Inference fleets of many small and mid models"
+    }
+  ],
+  "disclaimer": "This is a teaching model, accurate to perhaps ±30%: memory-bound decoding at batch 64, ring all-reduce for split models, FSDP traffic for fine-tuning, and average power at 80% of TDP. Vendor figures are marketing claims and are labelled as such; I/ONX does not publish its fabric bandwidth or latency, so the PCIe fabric here is a Gen5 assumption. Thanks to Jessica for suggesting the rack-to-run view."
+}

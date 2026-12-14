@@ -215,6 +215,16 @@ The user is a SOFTWARE ENGINEER who is new to hardware. Teach like a great senio
 
 ENGINEER_GUIDE = "\nThe user wants engineer-level detail: be precise and quantitative; jargon is fine."
 
+RACK_GUIDE = """
+The user is on the Rack to run page: a first-order system model (screen context fields `rack` and `rack_result`).
+Explain results in terms of the system: accelerator vs host vs network vs cooling power, the host and network
+overhead ("host tax"), which link each model has to cross and how long chips wait on it, cooling limits per rack,
+and tokens per kWh as the fair comparison. Normalise by work: never compare power alone across different chips.
+Vendor figures (for example I/ONX's or NVIDIA's) are marketing claims; say so. Use get_industry_landscape with
+topics like "scale-up", "host tax", "pcie fabric" or "orchestration" for real-world examples and sources.
+The model is screening-level (memory-bound decode, ring all-reduce, FSDP traffic); flag that when precision matters.
+"""
+
 IDEA_GUIDE = """
 The user is proposing their OWN idea for making chips better. Be an encouraging, honest design reviewer:
 1. Restate the idea in one line and name which lever(s) it touches (call get_industry_landscape with a topic).
@@ -597,6 +607,8 @@ class Assistant:
         out = SYSTEM_PROMPT + (ENGINEER_GUIDE if context.get("level") == "engineer" else BEGINNER_GUIDE)
         if context.get("page") == "ideas":
             out += IDEA_GUIDE
+        if context.get("page") == "rack":
+            out += RACK_GUIDE
         if context.get("mode") == "learn":
             out += ("\nIn Learn mode, to let the user try something, use propose_learn_setup (not run_simulation). "
                     "For real-world questions use get_industry_landscape and cite its sources.")
@@ -604,8 +616,18 @@ class Assistant:
 
     @staticmethod
     def _context_line(context: dict) -> str:
-        keys = ("mode", "page", "lesson", "challenge", "knobs", "tab", "design_id", "run_id", "experiment_id", "layer_id", "dimension", "overlay", "level")
-        return "Screen context: " + json.dumps({k: context.get(k) for k in keys if context.get(k)})
+        keys = ("mode", "page", "lesson", "challenge", "knobs", "rack", "tab", "design_id", "run_id", "experiment_id", "layer_id", "dimension", "overlay", "level")
+        ctx = {k: context.get(k) for k in keys if context.get(k)}
+        rr = context.get("rack_result")
+        if isinstance(rr, dict) and rr.get("ok"):
+            ctx["rack_result"] = {k: rr.get(k) for k in ("power_kW", "host_tax_pct", "cooling", "tokens_per_kWh", "usd_per_M_tokens_energy", "servers", "notes")}
+            perf = rr.get("perf") or {}
+            ctx["rack_result"]["perf"] = {k: perf.get(k) for k in ("kind", "tokens_s", "step_s", "comm_pct", "link")} | (
+                {"models": [{"model": m.get("model"), "runs_on": [{x: r.get(x) for x in ("accel", "group", "itl_ms", "comm_pct", "link")} for r in m.get("runs_on", [])]} for m in perf.get("models", [])]}
+                if perf.get("models")
+                else {}
+            )
+        return "Screen context: " + json.dumps(ctx)
 
     def _chat_cli(self, messages, context, s) -> dict:
         provider = s["provider"]

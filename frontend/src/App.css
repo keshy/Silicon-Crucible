@@ -2163,3 +2163,145 @@ a.src:hover {
 .md a:hover {
   text-decoration: underline;
 }
+
+/* Rack to run */
+.refs.three {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 6px;
+}
+.rk-ref h3 {
+  font-size: 16px;
+}
+.rk-ref.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.rack-lab {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 16px;
+  margin-top: 18px;
+  align-items: start;
+}
+.rack-controls select {
+  width: 100%;
+  margin: 4px 0 6px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 6px;
+  font: inherit;
+  font-size: 12.5px;
+}
+.rack-controls .challenge {
+  margin-top: 12px;
+}
+.rack-out {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rack-diagram {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 0%, #182131, #0d1117 70%);
+  padding: 8px;
+}
+.rack-diagram .sim-busy {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+}
+.rack-svg {
+  width: 100%;
+  height: 300px;
+  display: block;
+}
+.rk-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+.rk-tag {
+  fill: #c8d1de;
+  font-size: 9.5px;
+}
+.rk-tag.small {
+  font-size: 7.5px;
+}
+.rack-out .gauges {
+  grid-template-columns: repeat(4, 1fr);
+}
+.pbar-track {
+  display: flex;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--panel2);
+}
+.pbar-track span {
+  display: block;
+  height: 100%;
+}
+.pbar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.pbar-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+.rk-runs td,
+.rk-runs th {
+  font-size: 12px;
+}
+.ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+.ladder-row {
+  display: grid;
+  grid-template-columns: 240px 1fr 330px;
+  gap: 10px;
+  align-items: center;
+  font-size: 12.5px;
+}
+.ladder-bar {
+  height: 10px;
+  background: var(--panel2);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.ladder-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #3fb950, #d29922, #f85149);
+  border-radius: 5px;
+}
+.ladder-val {
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (max-width: 1300px) {
+  .refs.three {
+    grid-template-columns: 1fr;
+  }
+  .rack-lab {
+    grid-template-columns: 1fr;
+  }
+  .rack-out .gauges {
+    grid-template-columns: 1fr 1fr;
+  }
+}

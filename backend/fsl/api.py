@@ -76,7 +76,40 @@ def _submit_run(data: dict, *, design_id=None, experiment_id=None, label=None, q
 def learn_simulate(body: dict = Body(...)):
     from . import learn
 
-    data = learn.design_from_knobs(body.get("knobs") or {})
+    return {"run": _learn_run(body.get("knobs") or {}), "knobs": {**learn.DEFAULT_KNOBS, **(body.get("knobs") or {})}}
+
+
+@app.get("/api/learn/rack")
+def learn_rack_catalogue():
+    from . import rack
+
+    return rack.load()
+
+
+@app.post("/api/learn/rack")
+def learn_rack(body: dict = Body(...)):
+    from . import rack
+
+    cfg = body.get("config") or {}
+    custom = None
+    if any((cfg.get(s) or {}).get("accel") == "custom" for s in ("primary", "secondary")):
+        run = _learn_run(body.get("chip_knobs") or {})
+        km = run["result"]["summary"]["key_metrics"]
+        power = sum(s["power_W"] for l in run["design_snapshot"]["layers"] for s in l.get("sources", []))
+        custom = rack.custom_from_learn(body.get("chip_knobs") or {}, km, power)
+    try:
+        out = rack.simulate(cfg, custom)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    if custom:
+        out["custom_chip"] = custom
+    return out
+
+
+def _learn_run(knobs: dict) -> dict:
+    from . import learn
+
+    data = learn.design_from_knobs(knobs)
     d = _validate(data)
     materials = store.resolve_materials(_material_refs(d))
     options = {"uncertainty": False, "convergence_check": False}
@@ -92,7 +125,7 @@ def learn_simulate(body: dict = Body(...)):
             "design_snapshot": data, "materials_snapshot": materials, "options": options, "environment": runner.environment(), "result": result,
         }
         store.put_ephemeral_run(rec)
-    return {"run": rec, "knobs": {**learn.DEFAULT_KNOBS, **(body.get("knobs") or {})}}
+    return rec
 
 
 @app.get("/api/learn/landscape")

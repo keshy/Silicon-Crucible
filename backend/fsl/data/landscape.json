@@ -41,6 +41,11 @@
       "id": "cooling",
       "name": "Cooling",
       "question": "Remove the heat"
+    },
+    {
+      "id": "system",
+      "name": "System & rack",
+      "question": "Turn chips into a working service"
     }
   ],
   "levers": [
@@ -607,6 +612,157 @@
         "fluid",
         "channels",
         "heat"
+      ]
+    },
+    {
+      "layer": "system",
+      "in_lab": "simulated (Rack to run page)",
+      "page": "rack",
+      "id": "scaleup",
+      "name": "Scale-up domains (NVLink racks)",
+      "status": "shipping",
+      "one_liner": "Wire dozens of GPUs into one fast fabric so a whole rack behaves like one giant GPU.",
+      "problem": "Big models must be split across chips, and every token waits for those chips to exchange data.",
+      "how": "NVLink switch trays connect all 72 GPUs in a GB200 NVL72 at 1.8 TB/s each, so splitting a model stays cheap.",
+      "examples": [
+        {
+          "who": "NVIDIA",
+          "what": "GB200 NVL72: 72 GPUs, one NVLink domain, about 120–132 kW per rack, liquid cooled",
+          "url": "https://www.nvidia.com/en-us/data-center/gb200-nvl72/",
+          "flag": "vendor claim"
+        }
+      ],
+      "tradeoffs": [
+        "Liquid cooling and very dense power delivery",
+        "Single vendor, bought as a whole rack"
+      ],
+      "keywords": [
+        "nvlink",
+        "nvl72",
+        "scale-up",
+        "scale up",
+        "rack-scale",
+        "rack scale",
+        "nvswitch",
+        "one giant gpu"
+      ]
+    },
+    {
+      "layer": "system",
+      "in_lab": "simulated (Rack to run page)",
+      "page": "rack",
+      "id": "scaleout",
+      "name": "Scale-out networks",
+      "status": "shipping",
+      "one_liner": "Join many 8-GPU servers with InfiniBand or Ethernet to build clusters of thousands.",
+      "problem": "No single box holds enough chips for large training runs or big inference fleets.",
+      "how": "Each GPU gets a 400–800G network card; leaf and spine switches connect the servers; collective libraries like NCCL hide the topology.",
+      "examples": [
+        {
+          "who": "NVIDIA",
+          "what": "DGX H100: 8 GPUs, 8 × 400G ConnectX-7 network cards, 10.2 kW maximum per server",
+          "url": "https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html"
+        },
+        {
+          "who": "Ultra Ethernet Consortium",
+          "what": "Open Ethernet transport tuned for AI clusters",
+          "url": "https://ultraethernet.org/"
+        }
+      ],
+      "tradeoffs": [
+        "The network is roughly 10× slower and higher latency than NVLink",
+        "Network cards, switches and optics add power and cost per GPU"
+      ],
+      "keywords": [
+        "infiniband",
+        "ethernet",
+        "scale-out",
+        "scale out",
+        "cluster",
+        "network",
+        "nccl",
+        "roce",
+        "spine"
+      ]
+    },
+    {
+      "layer": "system",
+      "in_lab": "simulated (Rack to run page)",
+      "page": "rack",
+      "id": "hosttax",
+      "name": "Cutting the host tax (one host, many accelerators)",
+      "status": "pilot",
+      "one_liner": "Put up to 64 accelerators behind a single host on a PCIe fabric instead of one host per 8.",
+      "problem": "In a scale-out cluster a large share of power goes to host CPUs, memory, fans and network cards rather than accelerators.",
+      "how": "PCIe switches and expansion chassis fan one host out to dozens of cards; the cards talk peer-to-peer without going through the network.",
+      "examples": [
+        {
+          "who": "I/ONX",
+          "what": "Symphony SixtyFour: up to 64 accelerators under one OS instance; claims to recover “the 30 kW host tax”",
+          "url": "https://www.ionxhpc.com/ionx-shatters-the-host-tax-new-symphony-sixtyfour-architecture-delivers-50-tco-savings-across-ai-inference-and-fine-tuning-lifecycle",
+          "flag": "vendor claim"
+        },
+        {
+          "who": "Broadcom",
+          "what": "PEX89144 PCIe Gen5 switch: 144 lanes, about 49 W",
+          "url": "https://www.broadcom.com/products/pcie-switches-retimers/expressfabric/gen5/pex89144",
+          "flag": "vendor claim"
+        }
+      ],
+      "tradeoffs": [
+        "PCIe Gen5 is 64 GB/s each way, far slower than NVLink",
+        "One host becomes a single point of failure and a bandwidth bottleneck"
+      ],
+      "keywords": [
+        "host tax",
+        "pcie fabric",
+        "pcie switch",
+        "symphony",
+        "i/onx",
+        "ionx",
+        "single node",
+        "one host",
+        "head node",
+        "composable"
+      ]
+    },
+    {
+      "layer": "system",
+      "in_lab": "simulated (Rack to run page)",
+      "page": "rack",
+      "id": "hetero",
+      "name": "Heterogeneous orchestration",
+      "status": "pilot",
+      "one_liner": "Mix GPUs with cheaper, lower-power inference chips and route each job to the chip that suits it.",
+      "problem": "Agentic workloads run many small models plus a few big ones; serving everything on top-end GPUs wastes power.",
+      "how": "A scheduler places small models on efficient NPUs and big models on high-memory GPUs, ideally inside one node so they can share data.",
+      "examples": [
+        {
+          "who": "I/ONX",
+          "what": "Symphony mixes AMD Instinct, Tenstorrent and FuriosaAI cards in one node; commissioned benchmark showed 2–4% slowdown with all cards busy",
+          "url": "https://www.ionxhpc.com/blog/articles/breaking-the-scale-out-barrier-zero-degradation-ai-inference-optimization-on-a-32-plus-accelerator-single-server-node",
+          "flag": "vendor claim"
+        },
+        {
+          "who": "FuriosaAI",
+          "what": "RNGD inference chip: 512 TFLOPS FP8 at 180 W",
+          "url": "https://furiosa.ai/rngd",
+          "flag": "vendor claim"
+        }
+      ],
+      "tradeoffs": [
+        "Several software stacks and compilers to maintain",
+        "The gain depends on the mix: for some chips routing barely helps"
+      ],
+      "keywords": [
+        "heterogeneous",
+        "orchestration",
+        "routing",
+        "mixed accelerators",
+        "npu",
+        "agentic",
+        "mix vendors",
+        "scheduler"
       ]
     }
   ],
